@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conversation part 2 — fake video forensics</title>
+<meta name="description" content="Verbatim agent conversation, part 2 of 6 (2026-12-17 16:11 → 2026-12-17 16:19). Thinking traces included.">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700&display=swap" rel="stylesheet">
+<link href="assets/site.css" rel="stylesheet">
+
+</head>
+<body>
+<nav class="navbar navbar-expand-md navbar-dark site-nav">
+  <div class="container">
+    <a class="navbar-brand brand" href="index.html">🎞 Is this video fake?</a>
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#nav">
+      <span class="navbar-toggler-icon"></span></button>
+    <div class="collapse navbar-collapse" id="nav">
+      <ul class="navbar-nav ms-auto">
+        <li class="nav-item"><a class="nav-link " href="index.html">Home</a></li>
+        <li class="nav-item"><a class="nav-link " href="investigation.html">Investigation</a></li>
+        <li class="nav-item"><a class="nav-link " href="evidence.html">Evidence</a></li>
+        <li class="nav-item"><a class="nav-link active" href="conversation-1.html">Conversation</a></li>
+        <li class="nav-item"><a class="nav-link " href="about.html">About &amp; Repo</a></li>
+        <li class="nav-item"><a class="nav-link nav-repo" href="https://github.com/marcelotournier/fake-video-forensics" target="_blank">⭐ GitHub repo</a></li>
+      </ul>
+    </div>
+  </div>
+</nav>
+<main class="container main"><div class="pagehead"><h1>Full agent conversation</h1><p class="lead">Part 2 of 6 — verbatim pi session log, including every thinking trace, tool call and tool result. Thinking traces and tool I/O are collapsed; click to expand.</p><p class="small">Rendered from the session JSONL by <code>render_transcript.py</code> / <code>build_site.py</code>. A single-file Markdown version with embedded images is available: <a href="pi-session-transcript-2026-12-17-fake-video-analysis.md">download full transcript (.md)</a>.</p></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:11:26 · GLM-5.3-Flash · 305 out tokens</span></div><details class="think"><summary>🧠 Thinking trace <span class="hint">(click to expand)</span></summary><pre class="code think-pre">Now verify the HD version is the same content: compare downscaled frames to the local file.</pre></details><div class="msg-body"><p>Now verify it's the same content, frame by frame:</p></div><details class="toolcall"><summary>🔧 Tool call — <code>bash</code></summary><pre class="code">{
+  &quot;command&quot;: &quot;cd /Users/mt/Downloads/fakedetection &amp;&amp; .venv/bin/python - &lt;&lt;&#x27;EOF&#x27;\nimport cv2, numpy as np\nc1 = cv2.VideoCapture(\&quot;ssstwitter.com_1797523362935.mp4\&quot;)\nc2 = cv2.VideoCapture(\&quot;hd.mp4\&quot;)\nprint(\&quot;hd:\&quot;, c2.get(cv2.CAP_PROP_FRAME_WIDTH), \&quot;x\&quot;, c2.get(cv2.CAP_PROP_FRAME_HEIGHT), c2.get(cv2.CAP_PROP_FRAME_COUNT), \&quot;frames\&quot;)\ndiffs = []\ni = 0\nwhile True:\n    ok1, f1 = c1.read()\n    ok2, f2 = c2.read()\n    if not (ok1 and ok2): break\n    if i % 60 == 0:\n        a = cv2.resize(f1, (160,90)).astype(np.float32)\n        b = cv2.resize(f2, (160,90)).astype(np.float32)\n        diffs.append(float(np.mean(np.abs(a-b))))\n    i += 1\nprint(\&quot;frames compared:\&quot;, i)\nprint(\&quot;mean abs diff (0-255) per sampled frame:\&quot;, [round(d,1) for d in diffs])\nprint(\&quot;max:\&quot;, max(diffs))\nEOF&quot;,
+  &quot;timeout&quot;: 120
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:11:26 · 384 ms</span></div><details class="toolresult"><summary>📥 Result — <code>bash</code> <span class="hint">hd: 1280.0 x 720.0 720.0 frames</span></summary><pre class="code">hd: 1280.0 x 720.0 720.0 frames
+frames compared: 720
+mean abs diff (0-255) per sampled frame: [2.1, 2.7, 2.6, 2.8, 2.6, 2.7, 2.2, 2.6, 2.8, 2.7, 2.5, 2.9]
+max: 2.9334027767181396
+</pre></details></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:11:50 · GLM-5.3-Flash · 999 out tokens</span></div><details class="think"><summary>🧠 Thinking trace <span class="hint">(click to expand)</span></summary><pre class="code think-pre">Identical content (diff ~2.5/255 is just transcoding noise). Now I can use hd.mp4 for detailed inspection.
+
+Next: stabilization + shimmer heatmap. Find the stillest window first, then align frames and compute per-pixel temporal std.</pre></details><div class="msg-body"><p>Confirmed identical content (mean diff ~2.5/255 = just transcoding noise). Now the <strong>texture shimmer test</strong>: AI video backgrounds tend to "boil" — subtle morphing texture that real camera footage doesn't have. I'll stabilize a still-camera segment and map per-pixel temporal variance.</p></div><details class="toolcall"><summary>🔧 Tool call — <code>write</code></summary><pre class="code">{
+  &quot;content&quot;: &quot;import cv2, numpy as np, sys\n\ncap = cv2.VideoCapture(\&quot;hd.mp4\&quot;)\nframes = []\ni = 0\nwhile True:\n    ok, f = cap.read()\n    if not ok: break\n    frames.append(f)\n    i += 1\ncap.release()\nprint(\&quot;loaded\&quot;, len(frames))\n\n# find stillest 3s window (72 frames) using small-frame diffs\nsmall = [cv2.resize(f, (128,72)).astype(np.float32) for f in frames]\nd = [float(np.mean(np.abs(small[j]-small[j-1]))) for j in range(1,len(small))]\nbest_s, best_v = None, 1e9\nfor s in range(0, len(d)-72):\n    v = sum(d[s:s+72])\n    if v &lt; best_v:\n        best_v, best_s = v, s\nprint(f\&quot;stillest window: frames {best_s+1}..{best_s+72} (t={ (best_s+1)/24:.2f}-{(best_s+73)/24:.2f}s), sum diff={best_v:.1f}\&quot;)\n\nseg = frames[best_s+1:best_s+73]\ngray = [cv2.cvtColor(f, cv2.COLOR_BGR2GRAY).astype(np.float32) for f in seg]\n\n# align to middle frame with phase correlation (translation)\nmid = len(gray)//2\naligned = []\nfor g in gray:\n    (dx, dy), _ = cv2.phaseCorrelate(gray[mid], g)\n    M = np.float32([[1,0, dx],[0,1, dy]])\n    aligned.append(cv2.warpAffine(g, M, (g.shape[1], g.shape[0])))\nstack = np.stack(aligned)\nprint(\&quot;shifts px: min\&quot;, np.min([cv2.phaseCorrelate(gray[mid], g)[0] for g in gray]))\n\n# per-pixel temporal std\nstd = stack.std(axis=0)\nprint(\&quot;std stats: mean\&quot;, std.mean(), \&quot;p50\&quot;, np.percentile(std,50), \&quot;p95\&quot;, np.percentile(std,95), \&quot;p99\&quot;, np.percentile(std,99), \&quot;max\&quot;, std.max())\n\n# heatmap: normalize and colorize\nhm = np.clip(std / np.percentile(std, 99) * 255, 0, 255).astype(np.uint8)\nhm_color = cv2.applyColorMap(hm, cv2.COLORMAP_INFERNO)\nbase = seg[mid]\n# overlay edges of heatmap on dimmed base for context\ndim = (base * 0.35).astype(np.uint8)\noverlay = cv2.addWeighted(dim, 1.0, hm_color, 0.65, 0)\ncv2.imwrite(\&quot;shimmer_overlay.jpg\&quot;, overlay, [cv2.IMWRITE_JPEG_QUALITY, 95])\ncv2.imwrite(\&quot;shimmer_heat.jpg\&quot;, hm_color, [cv2.IMWRITE_JPEG_QUALITY, 95])\ncv2.imwrite(\&quot;shimmer_base.jpg\&quot;, base, [cv2.IMWRITE_JPEG_QUALITY, 95])\n\n# quantify shimmer in background regions (avoid subject center-left)\nregions = {\n    \&quot;cars_right (bg)\&quot;:   (900, 90, 1280, 260),\n    \&quot;trees_upper_right\&quot;: (850, 0, 1280, 90),\n    \&quot;fence_right\&quot;:       (760, 260, 1280, 560),\n    \&quot;pole\&quot;:              (700, 0, 780, 400),\n    \&quot;subject_face\&quot;:      (260, 60, 640, 420),\n    \&quot;grass_bottom\&quot;:      (100, 600, 700, 720),\n}\nfor name, (x0,y0,x1,y1) in regions.items():\n    r = std[y0:y1, x0:x1]\n    print(f\&quot;{name:22s} mean={r.mean():6.2f} p95={np.percentile(r,95):6.2f}\&quot;)\n&quot;,
+  &quot;path&quot;: &quot;/Users/mt/Downloads/fakedetection/shimmer.py&quot;
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:11:50 · 1 ms</span></div><details class="toolresult"><summary>📥 Result — <code>write</code> <span class="hint">Successfully wrote to /Users/mt/Downloads/fakedetection/shimmer.py</span></summary><pre class="code">Successfully wrote to /Users/mt/Downloads/fakedetection/shimmer.py</pre></details></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:11:54 · GLM-5.3-Flash · 34 out tokens</span></div><details class="toolcall"><summary>🔧 Tool call — <code>bash</code></summary><pre class="code">{
+  &quot;command&quot;: &quot;cd /Users/mt/Downloads/fakedetection &amp;&amp; .venv/bin/python shimmer.py&quot;,
+  &quot;timeout&quot;: 300
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:11:56 · 1423 ms</span></div><details class="toolresult"><summary>📥 Result — <code>bash</code> <span class="hint">loaded 720</span></summary><pre class="code">loaded 720
+stillest window: frames 233..304 (t=9.71-12.71s), sum diff=164.6
+shifts px: min -50.562934860774135
+std stats: mean 28.007751 p50 25.593552 p95 61.026096 p99 88.5879 max 120.0809
+cars_right (bg)        mean= 40.42 p95=103.12
+trees_upper_right      mean= 26.86 p95=107.79
+fence_right            mean= 20.33 p95= 54.50
+pole                   mean= 27.47 p95= 71.69
+subject_face           mean= 30.97 p95= 53.55
+grass_bottom           mean= 26.10 p95= 42.37
+</pre></details></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:12:09 · GLM-5.3-Flash · 330 out tokens</span></div><details class="think"><summary>🧠 Thinking trace <span class="hint">(click to expand)</span></summary><pre class="code think-pre">Hmm, the std values are high everywhere, including &quot;static&quot; background. But there&#x27;s camera motion (shifts up to 50px — quite a lot of movement, likely not translation-only; handheld with rotation). Translation-only alignment leaves residual motion everywhere, inflating std. This makes the shimmer test unreliable in this window.
+
+Let me look at the heatmap to see if there are localized hot spots (morphing regions) vs uniform residual motion. Visual inspection will tell more.
+
+Also let me pick an even stiller segment. The sum diff of 164 over 72 frames = avg 2.3/frame — actually quite still. But phase correlation shift of -50px? That seems large for such a still segment... wait, phaseCorrelate returns shift needed to align; maybe the segment drifts. -50px in 720p over 3s = moderate drift. OK.
+
+Rotation/zoom would defeat translation-only alignment. Let me use ECC alignment (findTransformECC) with translation+rotation+scale, or use optical-flow-based stabilization: compute dense flow to middle frame, warp each frame by its flow field, then residual = per-pixel std. Dense flow warp removes most residual motion; then shimmer = morphing, not motion. But flow warping can also smooth real motion... For static background assessment it&#x27;s fine: warp background pixels back, residual std in background regions = texture boiling.
+
+Let me just look at the overlay first.</pre></details><div class="msg-body"><p>Let me view the shimmer heatmap overlaid on the frame:</p></div><details class="toolcall"><summary>🔧 Tool call — <code>read</code></summary><pre class="code">{
+  &quot;path&quot;: &quot;/Users/mt/Downloads/fakedetection/shimmer_overlay.jpg&quot;
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:12:09 · 52 ms</span></div><details class="toolresult"><summary>📥 Result — <code>read</code> <span class="hint">Read image file [image/jpeg]</span></summary><pre class="code">Read image file [image/jpeg]</pre></details><img class="toolimg" loading="lazy" src="shimmer_overlay.jpg" alt="tool result image"></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:12:52 · GLM-5.3-Flash · 1129 out tokens</span></div><details class="think"><summary>🧠 Thinking trace <span class="hint">(click to expand)</span></summary><pre class="code think-pre">The overlay shows heavy ghosting — the &quot;stillest window&quot; I picked (frames 233-304, t=9.7-12.7s) actually contains a big subject movement (he wipes his arm/shoulder). The phase-correlation alignment only handles global translation, and the moving subject dominates the std. Also there seem to be scene boundaries in the window (ghost of another scene at left edge — trees at left look doubled). The window may span a cut! The left edge shows ghost trees which suggests the window spans a scene change around t=12s (we saw big jumps at frames ~308-350 i.e., t=12.8-14.6s... wait the jumps were at 308-350 frames = t 12.8-14.6s; my window is 233-304 = t 9.7-12.7, should end just before the cut).
+
+Actually the ghosting at the left edge might be from the arm movement or a subtle cut. Also the whole frame shows movement because subject moves and camera may drift.
+
+Better approach: pick a window where the background specifically is static, and measure background shimmer only, excluding subject. Or use segments where the person is idle. Also handle camera drift more robustly with optical flow alignment on background region.
+
+Actually a cleaner approach for &quot;boiling background&quot;: align frames using ECC on a background-only crop (right side with cars), then measure residual std. Let me find the truly stillest window for the BACKGROUND only (right 2/3), then align with ECC on that region and look at residual texture variance.
+
+Also, that ghost at the left edge — hmm, could indicate the window crossed a shot boundary with a dissolve? Look at frames 233-304 diff timeline.
+
+Let me refine: compute per-frame background diff (right region) to find stillest 2s stretch, then ECC-align background, compute residual std heatmap. Also check for a dissolve around frame 233-240.</pre></details><div class="msg-body"><p>The window caught subject motion — bad choice. Let me redo it properly: align on the <strong>background only</strong> (ECC refinement), pick windows where the background is truly still, and check that ghosted left edge for a scene dissolve.</p></div><details class="toolcall"><summary>🔧 Tool call — <code>write</code></summary><pre class="code">{
+  &quot;content&quot;: &quot;import cv2, numpy as np\n\ncap = cv2.VideoCapture(\&quot;hd.mp4\&quot;)\nframes = []\nwhile True:\n    ok, f = cap.read()\n    if not ok: break\n    frames.append(f)\ncap.release()\n\nW, H = 1280, 720\nBG = (640, 0, W, 400)  # background-only strip: cars, trees, pole (right of subject)\n\ngray_all = [cv2.cvtColor(f, cv2.COLOR_BGR2GRAY).astype(np.float32) for f in frames]\n\n# background diff per frame\nbgd = []\nfor j in range(1, len(gray_all)):\n    x0,y0,x1,y1 = BG\n    a = gray_all[j-1][y0:y1, x0:x1]; b = gray_all[j][y0:y1, x0:x1]\n    bgd.append(float(np.mean(np.abs(a-b))))\nbgd = np.array(bgd)\n\n# stillest 48-frame (2s) background windows\ncands = sorted(((bgd[s:s+48].mean(), s) for s in range(0, len(bgd)-48)))[:5]\nprint(\&quot;stillest bg windows (mean bg diff, start frame):\&quot;, [(round(v,2), s) for v,s in cands])\n\ndef analyze(s0, n=48, label=\&quot;\&quot;):\n    seg = gray_all[s0:s0+n]\n    ref = seg[n//2]\n    warp = np.eye(2,3,dtype=np.float32)\n    aligned = []\n    for g in seg:\n        x0,y0,x1,y1 = BG\n        try:\n            (_, w) = cv2.findTransformECC(ref[y0:y1,x0:x1], g[y0:y1,x0:x1], warp,\n                                          cv2.MOTION_EUCLIDEAN, (cv2.TERM_CRITERIA_EPS|cv2.TERM_CRITERIA_COUNT, 60, 1e-5),\n                                          inputMask=None, gaussFiltSize=5)\n        except cv2.error:\n            w = warp\n        aligned.append(cv2.warpAffine(g, w, (W,H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE))\n    stack = np.stack(aligned)\n    std = stack.std(axis=0)\n    np.save(f\&quot;bgstd_{label}.npy\&quot;, std)\n    print(f\&quot;[{label}] frames {s0}-{s0+n}: bg std mean={std[:, BG[0]:].mean():.2f}\&quot;)\n    return std\n\nfor k, (v, s) in enumerate(cands[:3]):\n    analyze(s, 48, f\&quot;w{k}\&quot;)\n\n# also check per-frame bg diff timeline to spot dissolves/fades (sustained moderate diffs)\nprint(\&quot;\\nbg diff around candidate windows:\&quot;)\nfor v, s in cands[:3]:\n    print(f\&quot;frame {s}: \&quot;, [round(x,1) for x in bgd[s-6:s+54]])\n&quot;,
+  &quot;path&quot;: &quot;/Users/mt/Downloads/fakedetection/shimmer2.py&quot;
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:12:52 · 4 ms</span></div><details class="toolresult"><summary>📥 Result — <code>write</code> <span class="hint">Successfully wrote to /Users/mt/Downloads/fakedetection/shimmer2.py</span></summary><pre class="code">Successfully wrote to /Users/mt/Downloads/fakedetection/shimmer2.py</pre></details></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:12:57 · GLM-5.3-Flash · 35 out tokens</span></div><details class="toolcall"><summary>🔧 Tool call — <code>bash</code></summary><pre class="code">{
+  &quot;command&quot;: &quot;cd /Users/mt/Downloads/fakedetection &amp;&amp; .venv/bin/python shimmer2.py&quot;,
+  &quot;timeout&quot;: 300
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:13:00 · 3019 ms</span></div><details class="toolresult"><summary>📥 Result — <code>bash</code> <span class="hint">stillest bg windows (mean bg diff, start frame): [(np.float64(0.3), 179), (np.float64(0.3), 180), (np.float64(</span></summary><pre class="code">stillest bg windows (mean bg diff, start frame): [(np.float64(0.3), 179), (np.float64(0.3), 180), (np.float64(0.3), 178), (np.float64(0.3), 167), (np.float64(0.3), 181)]
+[w0] frames 179-227: bg std mean=5.16
+[w1] frames 180-228: bg std mean=5.16
+[w2] frames 178-226: bg std mean=5.19
+
+bg diff around candidate windows:
+frame 179:  [np.float64(0.5), np.float64(0.4), np.float64(0.5), np.float64(0.5), np.float64(0.6), np.float64(0.4), np.float64(0.4), np.float64(0.3), np.float64(0.2), np.float64(0.1), np.float64(0.1), np.float64(0.2), np.float64(0.3), np.float64(0.2), np.float64(0.2), np.float64(0.2), np.float64(0.3), np.float64(0.3), np.float64(0.2), np.float64(0.3), np.float64(0.1), np.float64(0.1), np.float64(0.2), np.float64(0.2), np.float64(0.3), np.float64(0.2), np.float64(0.3), np.float64(0.4), np.float64(0.6), np.float64(0.4), np.float64(0.3), np.float64(0.6), np.float64(0.4), np.float64(0.4), np.float64(0.4), np.float64(0.3), np.float64(0.4), np.float64(0.4), np.float64(0.3), np.float64(0.2), np.float64(0.1), np.float64(0.1), np.float64(1.5), np.float64(0.2), np.float64(0.1), np.float64(0.1), np.float64(0.4), np.float64(0.2), np.float64(0.2), np.float64(0.2), np.float64(0.5), np.float64(0.4), np.float64(0.4), np.float64(0.2), np.float64(0.4), np.float64(0.5), np.float64(0.6), np.float64(0.4), np.float64(0.5), np.float64(0.5)]
+frame 180:  [np.float64(0.4), np.float64(0.5), np.float64(0.5), np.float64(0.6), np.float64(0.4), np.float64(0.4), np.float64(0.3), np.float64(0.2), np.float64(0.1), np.float64(0.1), np.float64(0.2), np.float64(0.3), np.float64(0.2), np.float64(0.2), np.float64(0.2), np.float64(0.3), np.float64(0.3), np.float64(0.2), np.float64(0.3), np.float64(0.1), np.float64(0.1), np.float64(0.2), np.float64(0.2), np.float64(0.3), np.float64(0.2), np.float64(0.3), np.float64(0.4), np.float64(0.6), np.float64(0.4), np.float64(0.3), np.float64(0.6), np.float64(0.4), np.float64(0.4), np.float64(0.4), np.float64(0.3), np.float64(0.4), np.float64(0.4), np.float64(0.3), np.float64(0.2), np.float64(0.1), np.float64(0.1), np.float64(1.5), np.float64(0.2), np.float64(0.1), np.float64(0.1), np.float64(0.4), np.float64(0.2), np.float64(0.2), np.float64(0.2), np.float64(0.5), np.float64(0.4), np.float64(0.4), np.float64(0.2), np.float64(0.4), np.float64(0.5), np.float64(0.6), np.float64(0.4), np.float64(0.5), np.float64(0.5), np.float64(0.7)]
+frame 178:  [np.float64(0.3), np.float64(0.5), np.float64(0.4), np.float64(0.5), np.float64(0.5), np.float64(0.6), np.float64(0.4), np.float64(0.4), np.float64(0.3), np.float64(0.2), np.float64(0.1), np.float64(0.1), np.float64(0.2), np.float64(0.3), np.float64(0.2), np.float64(0.2), np.float64(0.2), np.float64(0.3), np.float64(0.3), np.float64(0.2), np.float64(0.3), np.float64(0.1), np.float64(0.1), np.float64(0.2), np.float64(0.2), np.float64(0.3), np.float64(0.2), np.float64(0.3), np.float64(0.4), np.float64(0.6), np.float64(0.4), np.float64(0.3), np.float64(0.6), np.float64(0.4), np.float64(0.4), np.float64(0.4), np.float64(0.3), np.float64(0.4), np.float64(0.4), np.float64(0.3), np.float64(0.2), np.float64(0.1), np.float64(0.1), np.float64(1.5), np.float64(0.2), np.float64(0.1), np.float64(0.1), np.float64(0.4), np.float64(0.2), np.float64(0.2), np.float64(0.2), np.float64(0.5), np.float64(0.4), np.float64(0.4), np.float64(0.2), np.float64(0.4), np.float64(0.5), np.float64(0.6), np.float64(0.4), np.float64(0.5)]
+</pre></details></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:13:22 · GLM-5.3-Flash · 775 out tokens</span></div><details class="think"><summary>🧠 Thinking trace <span class="hint">(click to expand)</span></summary><pre class="code think-pre">Interesting: background is extremely still (mean bg diff 0.3/255 per frame) around frames 179-227 (t=7.5-9.5s). Residual bg std after ECC alignment = 5.16 mean. That residual includes compression noise. For a real camera on a locked-off-ish shot, residual std after alignment should be mostly sensor noise (~1-3) + compression. 5.16 might indicate mild shimmer, but could also be h264 quantization wobble.
+
+Let me visualize the residual std heatmap for w0 (frames 179-227, t≈7.5-9.5s) to see WHERE the residual variance is. If it&#x27;s on edges everywhere uniformly → compression noise. If it&#x27;s boiling blobs in texture areas (trees/fence) → generative shimmer. Also compare with an edge mask.
+
+Also I should extract the mid frame for viewing.</pre></details><div class="msg-body"><p>Background is extremely still around t=7.5–9.5s. Residual std after alignment is 5.16 — now let me see <strong>where</strong> that residual lives: uniform compression noise vs. boiling texture blobs.</p></div><details class="toolcall"><summary>🔧 Tool call — <code>bash</code></summary><pre class="code">{
+  &quot;command&quot;: &quot;cd /Users/mt/Downloads/fakedetection &amp;&amp; .venv/bin/python - &lt;&lt;&#x27;EOF&#x27;\nimport cv2, numpy as np\nstd = np.load(\&quot;bgstd_w0.npy\&quot;)\ncap = cv2.VideoCapture(\&quot;hd.mp4\&quot;)\nframes = []\nwhile True:\n    ok, f = cap.read()\n    if not ok: break\n    frames.append(f)\ncap.release()\nmid = frames[179+24]\ng = cv2.cvtColor(mid, cv2.COLOR_BGR2GRAY)\nedges = cv2.Canny(cv2.GaussianBlur(g,(3,3),0), 40, 120)\nedge_dil = cv2.dilate(edges, np.ones((3,3),np.uint8))\nflat = std.copy()\nflat[edge_dil&gt;0] = 0  # remove edge-adjacent variance (alignment/quantization artifact)\n\nprint(\&quot;std total mean:\&quot;, std.mean(), \&quot; off-edge mean:\&quot;, flat[flat&gt;0].mean())\n# spatial distribution of off-edge variance\nys, xs = np.where(flat &gt; 15)\nprint(\&quot;off-edge pixels &gt;15:\&quot;, len(ys))\nif len(ys):\n    print(\&quot;x range\&quot;, xs.min(), xs.max(), \&quot;y range\&quot;, ys.min(), ys.max())\nhm = np.clip(std/np.percentile(std,99)*255,0,255).astype(np.uint8)\ncol = cv2.applyColorMap(hm, cv2.COLORMAP_INFERNO)\ndim = (mid*0.35).astype(np.uint8)\nov = cv2.addWeighted(dim,1.0,col,0.6,0)\ncv2.imwrite(\&quot;shimmer2_overlay.jpg\&quot;, ov, [cv2.IMWRITE_JPEG_QUALITY,95])\nhm2 = np.clip(flat/15*255,0,255).astype(np.uint8)\ncv2.imwrite(\&quot;shimmer2_flat.jpg\&quot;, cv2.applyColorMap(hm2, cv2.COLORMAP_INFERNO), [cv2.IMWRITE_JPEG_QUALITY,95])\ncv2.imwrite(\&quot;shimmer2_base.jpg\&quot;, mid, [cv2.IMWRITE_JPEG_QUALITY,95])\n# zoomed crops of most shimmering off-edge areas\ncrop_hot = mid[60:260, 700:1280]\ncv2.imwrite(\&quot;shimmer2_hotcrop.jpg\&quot;, cv2.resize(crop_hot,(1160,400),interpolation=cv2.INTER_LANCZOS4),[cv2.IMWRITE_JPEG_QUALITY,95])\nprint(\&quot;saved overlays\&quot;)\nEOF&quot;,
+  &quot;timeout&quot;: 120
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:13:22 · 368 ms</span></div><details class="toolresult"><summary>📥 Result — <code>bash</code> <span class="hint">std total mean: 10.4520855  off-edge mean: 9.98006</span></summary><pre class="code">std total mean: 10.4520855  off-edge mean: 9.98006
+off-edge pixels &gt;15: 209433
+x range 0 1279 y range 0 719
+saved overlays
+</pre></details></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:13:34 · GLM-5.3-Flash · 292 out tokens</span></div><details class="think"><summary>🧠 Thinking trace <span class="hint">(click to expand)</span></summary><pre class="code think-pre">Off-edge mean std is 9.98 — that&#x27;s high. And 209k pixels off-edge have std &gt; 15 (out of ~920k off-edge pixels, so ~23%). Hmm, but wait — the ECC alignment was Euclidean on the BG strip; maybe alignment isn&#x27;t perfect and edges bleed. But I masked dilated edges... off-edge mean of 9.98 across the whole frame is significant. But note std total mean was 10.45 including subject motion region (frame 179-227 = t 7.5-9.5s — subject was fairly still then but hand moved a bit).
+
+Hmm wait, actually I need to be careful: the subject occupies the left-center; at t=7.5-9.5s he&#x27;s standing still talking? The std in his region could be real motion. The BG strip right side (640-1280 x 0-400) was used for alignment.
+
+Off-edge std mean ~10 could include: sensor noise (real cameras ~1-3 at ISO100, more at high ISO), h264 quantization noise, and generative shimmer. Let me look at the overlay images to see spatial structure.</pre></details><details class="toolcall"><summary>🔧 Tool call — <code>read</code></summary><pre class="code">{
+  &quot;path&quot;: &quot;/Users/mt/Downloads/fakedetection/shimmer2_overlay.jpg&quot;
+}</pre></details><details class="toolcall"><summary>🔧 Tool call — <code>read</code></summary><pre class="code">{
+  &quot;path&quot;: &quot;/Users/mt/Downloads/fakedetection/shimmer2_flat.jpg&quot;
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:13:34 · 45 ms</span></div><details class="toolresult"><summary>📥 Result — <code>read</code> <span class="hint">Read image file [image/jpeg]</span></summary><pre class="code">Read image file [image/jpeg]</pre></details><img class="toolimg" loading="lazy" src="shimmer2_overlay.jpg" alt="tool result image"></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:13:34 · 47 ms</span></div><details class="toolresult"><summary>📥 Result — <code>read</code> <span class="hint">Read image file [image/jpeg]</span></summary><pre class="code">Read image file [image/jpeg]</pre></details><img class="toolimg" loading="lazy" src="shimmer2_flat.jpg" alt="tool result image"></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:14:08 · GLM-5.3-Flash · 687 out tokens</span></div><details class="think"><summary>🧠 Thinking trace <span class="hint">(click to expand)</span></summary><pre class="code think-pre">The variance is dominated by the subject (he&#x27;s moving in this window — my &quot;stillest background&quot; window still has the subject moving through, and ECC alignment on the background strip introduced residual error). The background right side (cars, fence) looks fairly dark/low variance. The trees upper right show some variance.
+
+Honestly this approach is getting contaminated. Let me step back and think about what actually can &quot;prove itself&quot; for an AI-generated video:
+
+1. **Frame-to-frame object consistency**: AI videos often have objects that subtly morph — logos, text, patterns, numbers of objects. Cars in background are great candidates: count them, check their shapes change between frames.
+
+2. **Text/logos**: none visible so far.
+
+3. **Physics**: water bottle behavior, sweat drips.
+
+4. **Background people**: there was another guy in red in earlier frames — AI often messes up secondary people (walking direction, limbs, consistency).
+
+5. **Temporal incoherence of fine detail**: license plates, car shapes.
+
+6. **The bottle label**: red speckles on the bottle — check if they morph.
+
+Let me look at the background cars and secondary person closely across frames. Let me extract crops of the cars region across time, and the second person. Also check hands (fingers) closely — AI often gets fingers wrong. Let me do car crops at multiple times.</pre></details><div class="msg-body"><p>The subject dominates variance in that window — noisy approach. Let me pivot to concrete <strong>object-consistency checks</strong>: AI video notoriously morphs background objects (cars, secondary people) between frames. I'll track the parked cars and the second person in red across time.</p></div><details class="toolcall"><summary>🔧 Tool call — <code>write</code></summary><pre class="code">{
+  &quot;content&quot;: &quot;import cv2, numpy as np, os\ncap = cv2.VideoCapture(\&quot;hd.mp4\&quot;)\nframes = []\nwhile True:\n    ok, f = cap.read()\n    if not ok: break\n    frames.append(f)\ncap.release()\nos.makedirs(\&quot;cars\&quot;, exist_ok=True)\nos.makedirs(\&quot;bgperson\&quot;, exist_ok=True)\n# Car region right side (from shimmer2_base: cars ~ x 950-1280, y 120-260)\n# Second person in red: earlier seen around x 560-700, y 200-330 (mid frames)\ntimes = [0, 60, 120, 179, 200, 240, 300, 360, 420, 480, 540, 600, 660, 719]\nfor t in times:\n    f = frames[t]\n    cars = f[100:280, 900:1280]\n    cv2.imwrite(f\&quot;cars/cars_{t:04d}.jpg\&quot;, cv2.resize(cars, (760, 360), interpolation=cv2.INTER_LANCZOS4), [cv2.IMWRITE_JPEG_QUALITY, 95])\n    per = f[180:360, 500:760]\n    cv2.imwrite(f\&quot;bgperson/person_{t:04d}.jpg\&quot;, cv2.resize(per, (520, 360), interpolation=cv2.INTER_LANCZOS4), [cv2.IMWRITE_JPEG_QUALITY, 95])\nprint(\&quot;saved\&quot;, len(times), \&quot;crops each\&quot;)\n&quot;,
+  &quot;path&quot;: &quot;/Users/mt/Downloads/fakedetection/crops.py&quot;
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:14:08 · 5 ms</span></div><details class="toolresult"><summary>📥 Result — <code>write</code> <span class="hint">Successfully wrote to /Users/mt/Downloads/fakedetection/crops.py</span></summary><pre class="code">Successfully wrote to /Users/mt/Downloads/fakedetection/crops.py</pre></details></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:14:12 · GLM-5.3-Flash · 33 out tokens</span></div><details class="toolcall"><summary>🔧 Tool call — <code>bash</code></summary><pre class="code">{
+  &quot;command&quot;: &quot;cd /Users/mt/Downloads/fakedetection &amp;&amp; .venv/bin/python crops.py &amp;&amp; ls cars bgperson&quot;
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:14:13 · 354 ms</span></div><details class="toolresult"><summary>📥 Result — <code>bash</code> <span class="hint">saved 14 crops each</span></summary><pre class="code">saved 14 crops each
+bgperson:
+person_0000.jpg
+person_0060.jpg
+person_0120.jpg
+person_0179.jpg
+person_0200.jpg
+person_0240.jpg
+person_0300.jpg
+person_0360.jpg
+person_0420.jpg
+person_0480.jpg
+person_0540.jpg
+person_0600.jpg
+person_0660.jpg
+person_0719.jpg
+
+cars:
+cars_0000.jpg
+cars_0060.jpg
+cars_0120.jpg
+cars_0179.jpg
+cars_0200.jpg
+cars_0240.jpg
+cars_0300.jpg
+cars_0360.jpg
+cars_0420.jpg
+cars_0480.jpg
+cars_0540.jpg
+cars_0600.jpg
+cars_0660.jpg
+cars_0719.jpg
+</pre></details></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:14:18 · GLM-5.3-Flash · 76 out tokens</span></div><details class="toolcall"><summary>🔧 Tool call — <code>read</code></summary><pre class="code">{
+  &quot;path&quot;: &quot;/Users/mt/Downloads/fakedetection/cars/cars_0000.jpg&quot;
+}</pre></details><details class="toolcall"><summary>🔧 Tool call — <code>read</code></summary><pre class="code">{
+  &quot;path&quot;: &quot;/Users/mt/Downloads/fakedetection/cars/cars_0300.jpg&quot;
+}</pre></details><details class="toolcall"><summary>🔧 Tool call — <code>read</code></summary><pre class="code">{
+  &quot;path&quot;: &quot;/Users/mt/Downloads/fakedetection/cars/cars_0600.jpg&quot;
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:14:18 · 31 ms</span></div><details class="toolresult"><summary>📥 Result — <code>read</code> <span class="hint">Read image file [image/jpeg]</span></summary><pre class="code">Read image file [image/jpeg]</pre></details><img class="toolimg" loading="lazy" src="cars/cars_0000.jpg" alt="tool result image"></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:14:18 · 31 ms</span></div><details class="toolresult"><summary>📥 Result — <code>read</code> <span class="hint">Read image file [image/jpeg]</span></summary><pre class="code">Read image file [image/jpeg]</pre></details><img class="toolimg" loading="lazy" src="cars/cars_0300.jpg" alt="tool result image"></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:14:18 · 30 ms</span></div><details class="toolresult"><summary>📥 Result — <code>read</code> <span class="hint">Read image file [image/jpeg]</span></summary><pre class="code">Read image file [image/jpeg]</pre></details><img class="toolimg" loading="lazy" src="cars/cars_0600.jpg" alt="tool result image"></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:14:39 · GLM-5.3-Flash · 110 out tokens</span></div><details class="think"><summary>🧠 Thinking trace <span class="hint">(click to expand)</span></summary><pre class="code think-pre">My crop region was wrong — the camera moves (it&#x27;s handheld), so fixed coordinates drift. At t=0 the crop shows trees (the cars are further right/lower). I need to stabilize first or pick regions per-frame. Let me look at the full frames at those times to locate cars and person properly.</pre></details><div class="msg-body"><p>Fixed coordinates drift because the camera moves. Let me look at full frames to track the cars and second person properly.</p></div><details class="toolcall"><summary>🔧 Tool call — <code>read</code></summary><pre class="code">{
+  &quot;path&quot;: &quot;/Users/mt/Downloads/fakedetection/shimmer2_base.jpg&quot;
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:14:39 · 41 ms</span></div><details class="toolresult"><summary>📥 Result — <code>read</code> <span class="hint">Read image file [image/jpeg]</span></summary><pre class="code">Read image file [image/jpeg]</pre></details><img class="toolimg" loading="lazy" src="shimmer2_base.jpg" alt="tool result image"></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:15:07 · GLM-5.3-Flash · 421 out tokens</span></div><details class="think"><summary>🧠 Thinking trace <span class="hint">(click to expand)</span></summary><pre class="code think-pre">In frame 203 (t≈8.5s): I see the subject rubbing his shoulder. Background: cars parked in a row at right (three cars visible around x 870-1280, y 150-260). A second person in red is behind the fence at left-center background around x 470-540, y 160-230. There&#x27;s also possibly another dark figure at far left edge.
+
+Interesting details to scrutinize:
+1. The cars — count and positions. Compare with earlier/later frames.
+2. Second person behind fence — does he move naturally or morph?
+3. Far-left edge person (dark figure, x 0-60).
+
+Let me extract full frames at multiple times and compare the car row: frames 0, 120, 203, 300, 420, 540, 660. I have frames saved in frames/ but those are from SD video. Better to save full HD frames now.</pre></details><div class="msg-body"><p>In this frame (t≈8.5s) I can see: a row of parked cars on the right, a second person in red behind the fence, and a dark figure at the far-left edge. Let me save full HD frames across the video to track these background elements.</p></div><details class="toolcall"><summary>🔧 Tool call — <code>bash</code></summary><pre class="code">{
+  &quot;command&quot;: &quot;cd /Users/mt/Downloads/fakedetection &amp;&amp; mkdir -p full &amp;&amp; .venv/bin/python - &lt;&lt;&#x27;EOF&#x27;\nimport cv2\ncap = cv2.VideoCapture(\&quot;hd.mp4\&quot;)\nwant = {0,60,120,203,240,300,360,420,480,540,600,660,719}\ni = 0\nwhile True:\n    ok, f = cap.read()\n    if not ok: break\n    if i in want:\n        cv2.imwrite(f\&quot;full/full_{i:04d}.jpg\&quot;, f, [cv2.IMWRITE_JPEG_QUALITY, 95])\n    i += 1\nprint(\&quot;done\&quot;)\nEOF\nls full/&quot;,
+  &quot;timeout&quot;: 120
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:15:07 · 241 ms</span></div><details class="toolresult"><summary>📥 Result — <code>bash</code> <span class="hint">done</span></summary><pre class="code">done
+full_0000.jpg
+full_0060.jpg
+full_0120.jpg
+full_0203.jpg
+full_0240.jpg
+full_0300.jpg
+full_0360.jpg
+full_0420.jpg
+full_0480.jpg
+full_0540.jpg
+full_0600.jpg
+full_0660.jpg
+full_0719.jpg
+</pre></details></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:15:11 · GLM-5.3-Flash · 47 out tokens</span></div><details class="toolcall"><summary>🔧 Tool call — <code>read</code></summary><pre class="code">{
+  &quot;path&quot;: &quot;/Users/mt/Downloads/fakedetection/full/full_0000.jpg&quot;
+}</pre></details><details class="toolcall"><summary>🔧 Tool call — <code>read</code></summary><pre class="code">{
+  &quot;path&quot;: &quot;/Users/mt/Downloads/fakedetection/full/full_0300.jpg&quot;
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:15:11 · 41 ms</span></div><details class="toolresult"><summary>📥 Result — <code>read</code> <span class="hint">Read image file [image/jpeg]</span></summary><pre class="code">Read image file [image/jpeg]</pre></details><img class="toolimg" loading="lazy" src="full/full_0000.jpg" alt="tool result image"></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:15:11 · 41 ms</span></div><details class="toolresult"><summary>📥 Result — <code>read</code> <span class="hint">Read image file [image/jpeg]</span></summary><pre class="code">Read image file [image/jpeg]</pre></details><img class="toolimg" loading="lazy" src="full/full_0300.jpg" alt="tool result image"></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:15:30 · GLM-5.3-Flash · 48 out tokens</span></div><details class="toolcall"><summary>🔧 Tool call — <code>read</code></summary><pre class="code">{
+  &quot;path&quot;: &quot;/Users/mt/Downloads/fakedetection/full/full_0600.jpg&quot;
+}</pre></details><details class="toolcall"><summary>🔧 Tool call — <code>read</code></summary><pre class="code">{
+  &quot;path&quot;: &quot;/Users/mt/Downloads/fakedetection/full/full_0420.jpg&quot;
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:15:30 · 43 ms</span></div><details class="toolresult"><summary>📥 Result — <code>read</code> <span class="hint">Read image file [image/jpeg]</span></summary><pre class="code">Read image file [image/jpeg]</pre></details><img class="toolimg" loading="lazy" src="full/full_0600.jpg" alt="tool result image"></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:15:30 · 43 ms</span></div><details class="toolresult"><summary>📥 Result — <code>read</code> <span class="hint">Read image file [image/jpeg]</span></summary><pre class="code">Read image file [image/jpeg]</pre></details><img class="toolimg" loading="lazy" src="full/full_0420.jpg" alt="tool result image"></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:16:06 · GLM-5.3-Flash · 657 out tokens</span></div><details class="think"><summary>🧠 Thinking trace <span class="hint">(click to expand)</span></summary><pre class="code think-pre">These frames look consistent: same person, same lighting, same background layout (cars right, trees left, fence). Cars look consistent across frames — parked cars visible right side in all.
+
+Background details to verify:
+1. full_0000: cars far right ~x=1080-1180. Second person red at ~x=580,y=220 (far). Mic bottom-left.
+2. full_0300: second person now at left side ~x=60-120 (walking left?), plus another red person far-left edge. Cars right ~x=1130-1260.
+3. full_0420: two red figures bottom-left walking. Cars right.
+4. full_0600: person far-left edge dark figure. Cars right ~1080-1250.
+
+The cars: let me crop the car row from several frames at native resolution and compare geometry (count, spacing, colors). Camera moves, so I need to crop the right area in each.
+
+Also the background person(s): check their motion plausibility — AI often makes bg people glide, slide, or teleport. Let me crop the left-side person region across frames 300-460 where they walk.
+
+Also check: person at left edge in full_0300 at x~40-130 — actually there seem to be TWO people: one walking (mid-left, red vest) and another at frame-left edge in red+black. In full_0420 two figures walking left. In full_0600 one dark figure at left edge. In full_0000/0060 the red person was BEHIND the fence on the right of the subject (x~580). So the bg person moved from behind fence (right of subject) to far left?? That could be normal if multiple people. Or the person could have walked. Need to trace.
+
+Wait — in full_0000, red person at x~580 y~210 is BEHIND the green fence (far side). In full_0300 there&#x27;s a red-vest person at x~60 y~200 IN FRONT of/near fence on the left, plus someone at the left edge partially cut. Hmm, these could be different people (a team training, multiple players in red vests — realistic for footy training).
+
+Let me trace the person behind the fence (right side): in full_0000 they&#x27;re at x~570-640 (behind fence, white/red?). In full_0060? Let me look at 0060, 0120, 0203 too. I&#x27;ll view the remaining full frames and crop bg-person regions.</pre></details><div class="msg-body"><p>Same scene layout throughout (cars right, fence, trees). Now let me examine all remaining frames and zoom into the background people, who should walk with plausible motion.</p></div><details class="toolcall"><summary>🔧 Tool call — <code>read</code></summary><pre class="code">{
+  &quot;path&quot;: &quot;/Users/mt/Downloads/fakedetection/full/full_0060.jpg&quot;
+}</pre></details><details class="toolcall"><summary>🔧 Tool call — <code>read</code></summary><pre class="code">{
+  &quot;path&quot;: &quot;/Users/mt/Downloads/fakedetection/full/full_0120.jpg&quot;
+}</pre></details><details class="toolcall"><summary>🔧 Tool call — <code>read</code></summary><pre class="code">{
+  &quot;path&quot;: &quot;/Users/mt/Downloads/fakedetection/full/full_0203.jpg&quot;
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:16:06 · 43 ms</span></div><details class="toolresult"><summary>📥 Result — <code>read</code> <span class="hint">Read image file [image/jpeg]</span></summary><pre class="code">Read image file [image/jpeg]</pre></details><img class="toolimg" loading="lazy" src="full/full_0060.jpg" alt="tool result image"></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:16:06 · 43 ms</span></div><details class="toolresult"><summary>📥 Result — <code>read</code> <span class="hint">Read image file [image/jpeg]</span></summary><pre class="code">Read image file [image/jpeg]</pre></details><img class="toolimg" loading="lazy" src="full/full_0120.jpg" alt="tool result image"></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:16:06 · 43 ms</span></div><details class="toolresult"><summary>📥 Result — <code>read</code> <span class="hint">Read image file [image/jpeg]</span></summary><pre class="code">Read image file [image/jpeg]</pre></details><img class="toolimg" loading="lazy" src="full/full_0203.jpg" alt="tool result image"></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:16:25 · GLM-5.3-Flash · 48 out tokens</span></div><details class="toolcall"><summary>🔧 Tool call — <code>read</code></summary><pre class="code">{
+  &quot;path&quot;: &quot;/Users/mt/Downloads/fakedetection/full/full_0240.jpg&quot;
+}</pre></details><details class="toolcall"><summary>🔧 Tool call — <code>read</code></summary><pre class="code">{
+  &quot;path&quot;: &quot;/Users/mt/Downloads/fakedetection/full/full_0480.jpg&quot;
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:16:25 · 43 ms</span></div><details class="toolresult"><summary>📥 Result — <code>read</code> <span class="hint">Read image file [image/jpeg]</span></summary><pre class="code">Read image file [image/jpeg]</pre></details><img class="toolimg" loading="lazy" src="full/full_0240.jpg" alt="tool result image"></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:16:25 · 43 ms</span></div><details class="toolresult"><summary>📥 Result — <code>read</code> <span class="hint">Read image file [image/jpeg]</span></summary><pre class="code">Read image file [image/jpeg]</pre></details><img class="toolimg" loading="lazy" src="full/full_0480.jpg" alt="tool result image"></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:16:45 · GLM-5.3-Flash · 48 out tokens</span></div><details class="toolcall"><summary>🔧 Tool call — <code>read</code></summary><pre class="code">{
+  &quot;path&quot;: &quot;/Users/mt/Downloads/fakedetection/full/full_0540.jpg&quot;
+}</pre></details><details class="toolcall"><summary>🔧 Tool call — <code>read</code></summary><pre class="code">{
+  &quot;path&quot;: &quot;/Users/mt/Downloads/fakedetection/full/full_0660.jpg&quot;
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:16:45 · 46 ms</span></div><details class="toolresult"><summary>📥 Result — <code>read</code> <span class="hint">Read image file [image/jpeg]</span></summary><pre class="code">Read image file [image/jpeg]</pre></details><img class="toolimg" loading="lazy" src="full/full_0540.jpg" alt="tool result image"></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:16:45 · 46 ms</span></div><details class="toolresult"><summary>📥 Result — <code>read</code> <span class="hint">Read image file [image/jpeg]</span></summary><pre class="code">Read image file [image/jpeg]</pre></details><img class="toolimg" loading="lazy" src="full/full_0660.jpg" alt="tool result image"></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:17:18 · GLM-5.3-Flash · 576 out tokens</span></div><details class="think"><summary>🧠 Thinking trace <span class="hint">(click to expand)</span></summary><pre class="code think-pre">Now at frame 540 (t=22.5s) — a NEW character appears: a man in black/white sports gear with an **arm in a sling** walking on the field, plus another person&#x27;s head at right edge. Frame 660 (t=27.5s): another person&#x27;s profile at right edge (dark skin, braided hair pulled back).
+
+New faces/characters appearing late in a single continuous AI shot are prime suspects — morphing, inconsistent identity. Also the &quot;sling&quot; — is it a real arm sling or a weird generated garment? Let me zoom into the sling man across frames 500-560 and the right-edge person around 640-719.
+
+Also interesting: frame 540 shows what appears to be TWO different people on the left edge (one at 0-60px y=100-260 in red). Track them.
+
+Let me extract a dense sequence of crops around the sling man: frames 480-600, region around x 850-1150, y 150-500. And the right-edge face frames 620-719, x 1050-1280, y 0-400.</pre></details><div class="msg-body"><p>Frame 540 introduces new elements: a man with an arm sling, and frame 660 a second face at the right edge. Newly-appearing characters are prime morphing suspects. Let me extract dense sequences around both.</p></div><details class="toolcall"><summary>🔧 Tool call — <code>bash</code></summary><pre class="code">{
+  &quot;command&quot;: &quot;cd /Users/mt/Downloads/fakedetection &amp;&amp; mkdir -p sling edgeface &amp;&amp; .venv/bin/python - &lt;&lt;&#x27;EOF&#x27;\nimport cv2\ncap = cv2.VideoCapture(\&quot;hd.mp4\&quot;)\nseq_sling = list(range(480, 620, 6))\nseq_edge  = list(range(620, 720, 4))\ni = 0\nwhile True:\n    ok, f = cap.read()\n    if not ok: break\n    if i in seq_sling:\n        c = f[140:520, 820:1180]\n        cv2.imwrite(f\&quot;sling/sling_{i:04d}.jpg\&quot;, cv2.resize(c,(720,760),interpolation=cv2.INTER_LANCZOS4),[cv2.IMWRITE_JPEG_QUALITY,95])\n    if i in seq_edge:\n        c = f[0:480, 1020:1280]\n        cv2.imwrite(f\&quot;edgeface/edge_{i:04d}.jpg\&quot;, cv2.resize(c,(520,960),interpolation=cv2.INTER_LANCZOS4),[cv2.IMWRITE_JPEG_QUALITY,95])\n    i += 1\nprint(\&quot;done\&quot;)\nEOF\nls sling | head; ls edgeface | head&quot;,
+  &quot;timeout&quot;: 120
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:17:18 · 354 ms</span></div><details class="toolresult"><summary>📥 Result — <code>bash</code> <span class="hint">done</span></summary><pre class="code">done
+sling_0480.jpg
+sling_0486.jpg
+sling_0492.jpg
+sling_0498.jpg
+sling_0504.jpg
+sling_0510.jpg
+sling_0516.jpg
+sling_0522.jpg
+sling_0528.jpg
+sling_0534.jpg
+edge_0620.jpg
+edge_0624.jpg
+edge_0628.jpg
+edge_0632.jpg
+edge_0636.jpg
+edge_0640.jpg
+edge_0644.jpg
+edge_0648.jpg
+edge_0652.jpg
+edge_0656.jpg
+</pre></details></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:17:23 · GLM-5.3-Flash · 52 out tokens</span></div><details class="toolcall"><summary>🔧 Tool call — <code>read</code></summary><pre class="code">{
+  &quot;path&quot;: &quot;/Users/mt/Downloads/fakedetection/sling/sling_0492.jpg&quot;
+}</pre></details><details class="toolcall"><summary>🔧 Tool call — <code>read</code></summary><pre class="code">{
+  &quot;path&quot;: &quot;/Users/mt/Downloads/fakedetection/sling/sling_0516.jpg&quot;
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:17:23 · 37 ms</span></div><details class="toolresult"><summary>📥 Result — <code>read</code> <span class="hint">Read image file [image/jpeg]</span></summary><pre class="code">Read image file [image/jpeg]</pre></details><img class="toolimg" loading="lazy" src="sling/sling_0492.jpg" alt="tool result image"></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:17:23 · 37 ms</span></div><details class="toolresult"><summary>📥 Result — <code>read</code> <span class="hint">Read image file [image/jpeg]</span></summary><pre class="code">Read image file [image/jpeg]</pre></details><img class="toolimg" loading="lazy" src="sling/sling_0516.jpg" alt="tool result image"></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:17:51 · GLM-5.3-Flash · 359 out tokens</span></div><details class="think"><summary>🧠 Thinking trace <span class="hint">(click to expand)</span></summary><pre class="code think-pre">My crop coordinates were based on the 640x360 layout but I applied them to the 1280x720 HD frames. frame 480 in HD: sling man was at right side around x 900-1120, y 250-500 in the low-res preview. In full_0540.jpg (HD), sling man is around x 880-1060, y 230-520. Let me just crop from the actual HD coordinates: x 850-1150, y 200-560. My crop (820-1180, 140-520) caught pole and cars, so the sling man may be slightly below-right. In full_0540 HD image: the sling man is centered around x≈950, y≈380. My crop 820-1180 x 140-520 should have caught him... but the images show only pole/cars/no person. Hmm, wait — sling_0492 is frame 480-520 range, where the sling man may not yet be at that position; he appears around frame 540. In full_0480 preview, right side showed another person at the far right edge (x≈1220). The sling man walks in from right between 480 and 540.
+
+Let me extract the right strip across frames 480-620.</pre></details><div class="msg-body"><p>The sling man enters from the right edge between frames 480–540. Let me track that region across the sequence.</p></div><details class="toolcall"><summary>🔧 Tool call — <code>read</code></summary><pre class="code">{
+  &quot;path&quot;: &quot;/Users/mt/Downloads/fakedetection/sling/sling_0540.jpg&quot;
+}</pre></details><details class="toolcall"><summary>🔧 Tool call — <code>read</code></summary><pre class="code">{
+  &quot;path&quot;: &quot;/Users/mt/Downloads/fakedetection/sling/sling_0570.jpg&quot;
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:17:51 · 37 ms</span></div><details class="toolresult"><summary>📥 Result — <code>read</code> <span class="hint">Read image file [image/jpeg]</span></summary><pre class="code">Read image file [image/jpeg]</pre></details><img class="toolimg" loading="lazy" src="sling/sling_0540.jpg" alt="tool result image"></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:17:51 · 37 ms</span></div><details class="toolresult"><summary>📥 Result — <code>read</code> <span class="hint">Read image file [image/jpeg]</span></summary><pre class="code">Read image file [image/jpeg]</pre></details><img class="toolimg" loading="lazy" src="sling/sling_0570.jpg" alt="tool result image"></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:18:41 · GLM-5.3-Flash · 1248 out tokens</span></div><details class="think"><summary>🧠 Thinking trace <span class="hint">(click to expand)</span></summary><pre class="code think-pre">Sling man at 540: head bowed, looking down. At 570: facing camera smiling. He appears normal in both. This is heavily bokeh&#x27;d background — hard to find artifacts, but let me look at the intermediate frames to see if his walk cycle is plausible, and specifically look at the sling geometry over time (sling strap positions, arm inside sling).
+
+Actually, let me think strategically. The strongest intrinsic evidence to hunt:
+
+1. **The very first frame of an AI video** often has artifacts — generated videos commonly start mid-generation. Check frame 0 and the last frames.
+2. **Text/logos anywhere** — AI is notoriously bad at text. The bottle has a red label with... let me zoom the bottle. Also the Twitter logo isn&#x27;t in-frame.
+3. **Hands** — the subject&#x27;s hands are prominent (holding bottle, pointing). Fingers are a classic AI failure. Let me zoom the pointing hand at frame 480-540 and the bottle-holding hand at 0-120.
+4. **The mic** — fuzzy mic windscreen at frame 0 (bottom left) — check its texture over time.
+5. ** Teeth at frame 600** — laughing with visible teeth, classic check.
+6. **Ears** at 719 profile.
+7. **The sling arm** — medical sling is a soft good test; geometry of strap + hand.
+8. **Fence grid consistency** — repeating structures are hard for AI. Count mesh diamonds across frames; AI often warps or irregularizes them. The fence is sharp in some frames (foreground at bottom right).
+9. **Bottle cap/label** — the bottle at frame 120: red label with text? Zoom in.
+
+Also numerical checks:
+10. **Frame-level &quot;hallucination flicker&quot; in fine textures**: count high-frequency energy per frame in static bg — already done, uniform.
+11. **Blink analysis**: eyes during blinks — at 24fps, blink = 2-4 frames. A natural blink exists at some point (eyes closed at 300, 480?). Hard to evaluate programmatically without face landmark module. Visual: check eye area crops at 1/8s intervals when face is frontal.
+
+Let me prioritize visual: hands (multiple), teeth (600), fence mesh sharpness, bottle label text, mic texture, sling strap.
+
+Let me crop hand regions: at 120 (hands holding bottle at chest), at 480-540 (pointing finger right hand), at 0 (bottle raised left hand).</pre></details><div class="msg-body"><p>Sling man looks plausible. Now the highest-yield checks: <strong>hands and fingers</strong> (classic AI weak point), the bottle label, teeth, and the fence mesh. Let me crop those.</p></div><details class="toolcall"><summary>🔧 Tool call — <code>bash</code></summary><pre class="code">{
+  &quot;command&quot;: &quot;cd /Users/mt/Downloads/fakedetection &amp;&amp; mkdir -p hands teeth bottle fence &amp;&amp; .venv/bin/python - &lt;&lt;&#x27;EOF&#x27;\nimport cv2\ncap = cv2.VideoCapture(\&quot;hd.mp4\&quot;)\nframes = {}\nwant = set([0,6,12,60,90,120,480,492,504,516,528,540,588,594,600,606,660,719])\ni = 0\nwhile True:\n    ok, f = cap.read()\n    if not ok: break\n    if i in want: frames[i] = f\n    i += 1\n\ndef save(f, box, name, scale=3):\n    x0,y0,x1,y1 = box\n    c = f[y0:y1, x0:x1]\n    c = cv2.resize(c, ((x1-x0)*scale, (y1-y0)*scale), interpolation=cv2.INTER_LANCZOS4)\n    cv2.imwrite(name, c, [cv2.IMWRITE_JPEG_QUALITY, 95])\n\n# hands: pointing right hand at 480-540 (~x 420-640, y 380-560 in HD)\nfor t in [480, 492, 504, 516, 528, 540]:\n    save(frames[t], (380, 340, 700, 620), f\&quot;hands/point_{t:04d}.jpg\&quot;)\n# bottle held low at 90-160\nfor t in [60, 90, 120]:\n    save(frames[t], (60, 380, 400, 700), f\&quot;hands/bottlelow_{t:04d}.jpg\&quot;)\n# raised bottle at 0-12\nfor t in [0, 6, 12]:\n    save(frames[t], (100, 0, 420, 260), f\&quot;hands/bottleup_{t:04d}.jpg\&quot;)\n# teeth at laugh ~588-606\nfor t in [588, 594, 600, 606]:\n    save(frames[t], (180, 60, 560, 400), f\&quot;teeth/teeth_{t:04d}.jpg\&quot;)\n# bottle label macro at 0 (raised) and 120 (held low)\nsave(frames[0], (140, 30, 300, 190), \&quot;bottle/label_up_0000.jpg\&quot;, scale=5)\nsave(frames[120], (130, 470, 330, 640), \&quot;bottle/label_low_0120.jpg\&quot;, scale=5)\n# fence sharp foreground bottom-right at 300 and 540\nsave(frames[300], (640, 480, 1120, 720), \&quot;fence/fence_0300.jpg\&quot;, scale=2)\nsave(frames[540], (380, 480, 900, 720), \&quot;fence/fence_0540.jpg\&quot;, scale=2)\nprint(\&quot;done\&quot;)\nEOF\nls hands teeth bottle fence&quot;,
+  &quot;timeout&quot;: 120
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:18:41 · 331 ms</span></div><details class="toolresult"><summary>📥 Result — <code>bash</code> <span class="hint">Traceback (most recent call last):</span></summary><pre class="code">Traceback (most recent call last):
+  File &quot;&lt;stdin&gt;&quot;, line 34, in &lt;module&gt;
+KeyError: 300
+bottle:
+label_low_0120.jpg
+label_up_0000.jpg
+
+fence:
+
+hands:
+bottlelow_0060.jpg
+bottlelow_0090.jpg
+bottlelow_0120.jpg
+bottleup_0000.jpg
+bottleup_0006.jpg
+bottleup_0012.jpg
+point_0480.jpg
+point_0492.jpg
+point_0504.jpg
+point_0516.jpg
+point_0528.jpg
+point_0540.jpg
+
+teeth:
+teeth_0588.jpg
+teeth_0594.jpg
+teeth_0600.jpg
+teeth_0606.jpg
+</pre></details></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:18:50 · GLM-5.3-Flash · 292 out tokens</span></div><details class="think"><summary>🧠 Thinking trace <span class="hint">(click to expand)</span></summary><pre class="code think-pre">fence save failed (frame 300 not in `want` set). Fix: add 300 and 540. Then read hands crops.</pre></details><details class="toolcall"><summary>🔧 Tool call — <code>bash</code></summary><pre class="code">{
+  &quot;command&quot;: &quot;cd /Users/mt/Downloads/fakedetection &amp;&amp; .venv/bin/python - &lt;&lt;&#x27;EOF&#x27;\nimport cv2\ncap = cv2.VideoCapture(\&quot;hd.mp4\&quot;)\nframes = {}\nwant = set([300, 540])\ni = 0\nwhile True:\n    ok, f = cap.read()\n    if not ok: break\n    if i in want: frames[i] = f\n    i += 1\ndef save(f, box, name, scale=2):\n    x0,y0,x1,y1 = box\n    c = f[y0:y1, x0:x1]\n    c = cv2.resize(c, ((x1-x0)*scale, (y1-y0)*scale), interpolation=cv2.INTER_LANCZOS4)\n    cv2.imwrite(name, c, [cv2.IMWRITE_JPEG_QUALITY, 95])\nsave(frames[300], (640, 480, 1120, 720), \&quot;fence/fence_0300.jpg\&quot;)\nsave(frames[540], (380, 480, 900, 720), \&quot;fence/fence_0540.jpg\&quot;)\nprint(\&quot;ok\&quot;)\nEOF&quot;,
+  &quot;timeout&quot;: 120
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:18:50 · 213 ms</span></div><details class="toolresult"><summary>📥 Result — <code>bash</code> <span class="hint">ok</span></summary><pre class="code">ok
+</pre></details></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:18:55 · GLM-5.3-Flash · 52 out tokens</span></div><details class="toolcall"><summary>🔧 Tool call — <code>read</code></summary><pre class="code">{
+  &quot;path&quot;: &quot;/Users/mt/Downloads/fakedetection/hands/point_0492.jpg&quot;
+}</pre></details><details class="toolcall"><summary>🔧 Tool call — <code>read</code></summary><pre class="code">{
+  &quot;path&quot;: &quot;/Users/mt/Downloads/fakedetection/hands/point_0516.jpg&quot;
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:18:55 · 43 ms</span></div><details class="toolresult"><summary>📥 Result — <code>read</code> <span class="hint">Read image file [image/jpeg]</span></summary><pre class="code">Read image file [image/jpeg]</pre></details><img class="toolimg" loading="lazy" src="hands/point_0492.jpg" alt="tool result image"></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:18:55 · 43 ms</span></div><details class="toolresult"><summary>📥 Result — <code>read</code> <span class="hint">Read image file [image/jpeg]</span></summary><pre class="code">Read image file [image/jpeg]</pre></details><img class="toolimg" loading="lazy" src="hands/point_0516.jpg" alt="tool result image"></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:19:18 · GLM-5.3-Flash · 136 out tokens</span></div><details class="think"><summary>🧠 Thinking trace <span class="hint">(click to expand)</span></summary><pre class="code think-pre">Hands look anatomically correct — thumb extended, natural knuckle wrinkles, plausible wrist. Also NOTE: in point_0492 and point_0516 there&#x27;s a background person in red standing at the fence, and a white car behind. Let me continue with teeth (laugh at ~600) and bottle label.</pre></details><div class="msg-body"><p>Hands look anatomically sound. Now teeth during the laugh and the bottle label:</p></div><details class="toolcall"><summary>🔧 Tool call — <code>read</code></summary><pre class="code">{
+  &quot;path&quot;: &quot;/Users/mt/Downloads/fakedetection/teeth/teeth_0600.jpg&quot;
+}</pre></details><details class="toolcall"><summary>🔧 Tool call — <code>read</code></summary><pre class="code">{
+  &quot;path&quot;: &quot;/Users/mt/Downloads/fakedetection/bottle/label_up_0000.jpg&quot;
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:19:18 · 44 ms</span></div><details class="toolresult"><summary>📥 Result — <code>read</code> <span class="hint">Read image file [image/jpeg]</span></summary><pre class="code">Read image file [image/jpeg]</pre></details><img class="toolimg" loading="lazy" src="teeth/teeth_0600.jpg" alt="tool result image"></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:19:18 · 36 ms</span></div><details class="toolresult"><summary>📥 Result — <code>read</code> <span class="hint">Read image file [image/jpeg]</span></summary><pre class="code">Read image file [image/jpeg]</pre></details><img class="toolimg" loading="lazy" src="bottle/label_up_0000.jpg" alt="tool result image"></div><nav class="partnav"><a class="btn btn-outline-warm" href="conversation-1.html">← Part 1</a><span class="partpos">Part 2 / 6</span><a class="btn btn-warm" href="conversation-3.html">Part 3 →</a></nav></main>
+<footer class="site-footer">
+  <div class="container">
+    <p>Forensic case study produced by an autonomous <strong>GLM 5.3 Flash</strong> agent (mia-ai lab · GLM-5.3-Flash EXL3 2.5bpw TensorFold, 1× NVIDIA DGX Spark) running the pi coding agent.</p>
+    <p>Source video reference: <a href="https://x.com/gokayfem/status/2133376479631143158" target="_blank">x.com/gokayfem/status/2133376479631143158</a> · Code &amp; artifacts: <a href="https://github.com/marcelotournier/fake-video-forensics" target="_blank">github.com/marcelotournier/fake-video-forensics</a></p>
+    <p class="small">The video files themselves are intentionally excluded from this repository. Frames and crops shown are analysis derivatives.</p>
+  </div>
+</footer>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

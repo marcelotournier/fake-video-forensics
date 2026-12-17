@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conversation part 4 — fake video forensics</title>
+<meta name="description" content="Verbatim agent conversation, part 4 of 6 (2026-12-17 16:33 → 2026-12-17 16:42). Thinking traces included.">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700&display=swap" rel="stylesheet">
+<link href="assets/site.css" rel="stylesheet">
+
+</head>
+<body>
+<nav class="navbar navbar-expand-md navbar-dark site-nav">
+  <div class="container">
+    <a class="navbar-brand brand" href="index.html">🎞 Is this video fake?</a>
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#nav">
+      <span class="navbar-toggler-icon"></span></button>
+    <div class="collapse navbar-collapse" id="nav">
+      <ul class="navbar-nav ms-auto">
+        <li class="nav-item"><a class="nav-link " href="index.html">Home</a></li>
+        <li class="nav-item"><a class="nav-link " href="investigation.html">Investigation</a></li>
+        <li class="nav-item"><a class="nav-link " href="evidence.html">Evidence</a></li>
+        <li class="nav-item"><a class="nav-link active" href="conversation-1.html">Conversation</a></li>
+        <li class="nav-item"><a class="nav-link " href="about.html">About &amp; Repo</a></li>
+        <li class="nav-item"><a class="nav-link nav-repo" href="https://github.com/marcelotournier/fake-video-forensics" target="_blank">⭐ GitHub repo</a></li>
+      </ul>
+    </div>
+  </div>
+</nav>
+<main class="container main"><div class="pagehead"><h1>Full agent conversation</h1><p class="lead">Part 4 of 6 — verbatim pi session log, including every thinking trace, tool call and tool result. Thinking traces and tool I/O are collapsed; click to expand.</p><p class="small">Rendered from the session JSONL by <code>render_transcript.py</code> / <code>build_site.py</code>. A single-file Markdown version with embedded images is available: <a href="pi-session-transcript-2026-12-17-fake-video-analysis.md">download full transcript (.md)</a>.</p></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:33:02 · GLM-5.3-Flash · 4886 out tokens</span></div><details class="think"><summary>🧠 Thinking trace <span class="hint">(click to expand)</span></summary><pre class="code think-pre">Interesting — the flow-prediction error does NOT show phase differentiation (77.8/78.1/77.4/78.0 across phases, all equal). hf_indep: phase 0 slightly higher (5.48 vs 5.31/5.41/5.33) — tiny. So frames ≡1,3 are NOT better predicted by neighbors — they contain comparable independent detail. This argues AGAINST naive flow interpolation!
+
+Hmm. So the sharpness alternation (period 4) is NOT from flow interpolation. What else produces period-4 sharpness alternation?
+
+Wait — reconsider. The sharpness alternation could be an H.264 artifact: GOP structure with periodic quality refresh. With low bitrate (2.176 Mbps at 720p24 from Twitter&#x27;s transcode of the 640x360 original? no wait, the HD file I downloaded is 2.1Mbps), quality oscillation with GOP... GOP period would be constant (e.g., 48 frames = 2s). Sharpness peaks every 4 frames → GOP=4? Unusual.
+
+OR — the alternation could come from the ORIGINAL AI generation: video diffusion models generate latents at reduced temporal rate and decode with periodic &quot;anchor&quot; frames... Some models (e.g., latent diffusion video) decode all frames though.
+
+OR: the sharpness alternation tracks the camera&#x27;s actual exposure pattern? No.
+
+Hmm wait, actually let me re-examine: was the sharpness period-4 pattern present during STILL segments too, or only during motion? In the trace 48-96 (2-4s), motion was present (drinking). During still bg window (150-260), noise std was equal across phases but I didn&#x27;t check sharpness there. If sharpness alternation persists even in still segments, it&#x27;s generation/encoding; if only during motion, it could be motion-blur interacting with velocity alternation.
+
+Velocity alternates slow/fast with period 2 (phases 0,2 slow; 1,3 fast). Sharpness: phase 0 (36.2) &gt; phase 2 (33.6) &gt; phases 1,3 (~31.5). If motion blur caused sharpness, phases 0 and 2 should be equal (same mean velocity 8.9 vs 9.05). They differ by 2.6 units (7%). And phase 1 (10.69 velocity) vs phase 3 (10.48): sharpness 31.3 vs 31.7 — nearly equal. Hmm.
+
+Actually, wait. What if the velocity alternation is caused by the sharpness alternation, not vice versa? Phase correlation-based velocity estimates can be biased by frame sharpness: sharper frames correlate better... The phase correlation measures displacement between consecutive frames; if odd frames are blurrier, the peak correlation could shift... this could create apparent velocity alternation. Hmm, that would mean velocity alternation is an artifact of sharpness alternation, and the root cause is the period-4 quality oscillation.
+
+So what causes period-4 quality oscillation? Let me check the H.264 stream structure: parse frame types (I/P/B) from the bitstream. If the pattern is I-frame every 4 frames (GOP=4) — that&#x27;s an encoder choice (Twitter sometimes uses GOP ~1s=24-48; GOP=4 would be atypical). But ALSO: AI-generated videos uploaded to Twitter get transcoded by Twitter with the same encoder settings as normal videos. So GOP=4 would show for ALL Twitter videos... but GOP=4 at 24fps = 0.167s per I-frame — insanely wasteful; Twitter wouldn&#x27;t do that. Let me verify by parsing frame types from the MP4 (stss table lists sync samples!). The stss box in the SD file header dump I saw earlier: &#x27;stss&#x27; at offset 0x2a0-ish with 12 entries: &quot;0000 000c 0000 0001 0000 0049 0000 0091 0000 00d9 0000 00fb 0000 0121 0000 0169 0000 01b1 0000 01f5 0000 01f9 0000 0241 0000 0289&quot; — those are sample numbers of sync samples: 1, 0x49=73, 0x91=145, 0xd9=217, 0xfb=251, 0x121=289, 0x169=361, 0x1b1=433, 0x1f5=501, 0x1f9=509, 0x241=577, 0x289=649. Spacings: 72, 72, 72, 34, 38, 72, 72, 68, 8, 68, 72 — so GOP ≈ 72 frames (3s) for the SD file. GOP=72, not 4. So the period-4 sharpness pattern is NOT GOP structure (GOP is 72).
+
+Hmm wait, but quality WITHIN a GOP decays gradually, no period-4 oscillation.
+
+Let me reconsider the sharpness measurement: Laplacian variance over the center crop, which contains the SUBJECT (moving). Motion blur affects it. But also the subject&#x27;s pose changes (drinking → holding). The period-4 pattern was consistent across 48 frames (2s) — during continuous motion. Within 2s the pose changes little. So the period-4 sharpness oscillation during continuous motion with nearly-constant velocity is real.
+
+What creates period-4 oscillation in generated video? Diffusion video models with temporal convolutions can produce periodic artifacts related to their latent temporal compression (e.g., causal temporal layers of factor 4: many video models use temporal downsampling factor 4 in the VAE — e.g., 4 latent frames per 16 pixels... CogVideoX, HunyuanVideo, Muse? use temporal compression 4). With temporal VAE compression factor 4, decoded frames can show quality/texture periodicity of period 4! THIS is a known artifact class: temporal upsampling periodicity from the model&#x27;s causal temporal layering (frames decoded in groups of 4; first frame of each group carries &quot;keyframe&quot; detail, following frames are temporally predicted from the latent).
+
+That fits beautifully: period-4 sharpness oscillation (phase 0 sharp = group anchor, phases 1-3 decoded/predicted with less independent HF) + hf_indep slightly higher at phase 0 (5.48 vs 5.31-5.41, ~3% higher) + velocity alternation period 2 (from the decode pattern interacting with motion).
+
+But the flow-prediction test showed equal predictability across phases... For VAE-decoded frames, all frames are &quot;real-looking&quot; (full noise texture) — prediction error equal. The independent HF at phase 0 being 3% higher is consistent with anchor frames carrying more detail.
+
+Hmm, the hf_indep difference is small (5.48 vs 5.33 = 2.8%). Let me quantify better with a cleaner metric and control: compare Laplacian HF energy per frame stratified by phase, normalized per-window to remove content trends; and check the period precisely via autocorrelation/FFT of the sharpness trace. If the sharpness trace has a spectral peak at exactly 6Hz (period 4 frames at 24fps), that&#x27;s a frame-locked processing artifact — real footage has no frame-locked periodicity in sharpness.
+
+Let me:
+1. FFT the sharpness trace: expect peak at f = 24/4 = 6 Hz.
+2. Detrend sharpness (subtract moving avg) and compute mean by phase mod 4 with confidence intervals (bootstrap).
+3. Same for hf_indep.
+4. Also check the SD version (the user&#x27;s actual file) for the same period-4 pattern — if present there too, it&#x27;s in the content (uploaded video), not Twitter&#x27;s transcode of the HD variant... wait the SD file is ALSO Twitter&#x27;s transcode (from the same master). The master uploaded by gokayfem was transcoded by Twitter to 3 variants. If the period-4 pattern appears identically in all Twitter variants, it&#x27;s from the uploaded master (i.e., intrinsic to the original AI output), not Twitter&#x27;s transcode. Check SD file sharpness by phase: if SD shows same phase-0-sharp pattern, strong evidence the pattern comes from the master content.
+
+Hmm wait, actually there&#x27;s a subtlety: could the period-4 pattern be an artifact of Twitter&#x27;s encode pipeline (e.g., scene-cut refresh every 4 frames? no — GOP is 72). Let me just check the SD file.
+
+Also check alternate hypothesis: variable frame rate (VFR) — check ctts/stts for uneven timestamps. The SD file stts dump showed all entries 100 (0x64) with durations... &quot;stts 0000 0000 0000 0001 0000 02d0 0000 0002&quot; hmm, entries: count=1, delta=0x2d0=720? no wait: stts box: entry_count=1, then {count=0x2d0=720? no...} Let me parse: &quot;stts0000 0000 0000 0001 0000 02d0 0000 0002&quot; — hmm that reads entry_count=1, sample_count=0x2d0? that&#x27;s 720? no — 0x0002d0 = 720? Actually &quot;0000 02d0&quot; = 0x2d0 = 720, delta &quot;0000 0002&quot;?? Hmm the time scale was 0x30 00 = 12288? mdhd timescale was &quot;0000 3000&quot; = 12288? Earlier: mdhd &quot;0000 0000 0000 0000 0000 3000 0005 a000 55c4&quot; — timescale 0x3000 = 12288, duration 0x5a000? Hmm. And stts: sample_count=0x2d0=720? no... &quot;0000 0001 0000 02d0 0000 0002&quot; = one entry: 720 samples each with delta 2. Timescale 12288/2 = 6144 fps?? That&#x27;s weird. Actually delta 2 with timescale 12288 → each frame 2/12288 s?? No wait: 24 fps → delta = 12288/24 = 512. Delta 2 → fps = 12288/2 = 6144?? That can&#x27;t be. Let me re-read the hex dump: &quot;0000 0016 3863 7474 73&quot; then &quot;0000 0000 0000 0002 c500 0000 0100 0004 0000 0000 0100 000a ...&quot; — the ctts box (composition offsets): version 0, entry_count = 0x2c5=709, entries: (count=1, offset=4), (count=1, offset=0), (count=1, offset=10), (count=1, offset=0), (count=1, offset=4), (0,1), (0,2), (0,0), (0,10), (0,0), (0,1), (0,4)... pattern of repeating 10-tuples! The ctts pattern repeats every 10 entries: offsets 4,0,10,0,4,1,2,0,10,0 then repeats? From the dump: 1/4, 1/0, 1/10, 1/0, 1/4, 1/1, 1/2, 1/0, 1/10, 1/0, 1/1, 1/4, 1/0, 1/10, 1/0, 1/4, 1/1, 1/2, 1/0, 1/10, 1/0, 1/1... period 10 in composition offsets!
+
+Composition offset period 10 with B-frame reordering patterns... that&#x27;s just encoder GOP/b-frame structure (b-frames with period related to GOP 72? period 10?). Hmm, ctts entries show counts of 1 with offsets cycling {4,0,10,0,4,1,2,0,10,0}?? That&#x27;s bizarre. Actually more likely my hexdump parsing is off. Let me parse the boxes properly with a script.
+
+Interesting: period-10 in ctts could reflect b-frame pyramid... Encoder b-frame reordering in Twitter transcodes: typically &quot;b-adapt&quot; produces irregular patterns; a strict period of 10 would be unusual for real-camera content encoded with adaptive b-frames (usually b:0-2 irregular). A FIXED repeating ctts pattern = non-adaptive encoding (bframes=fixed pattern, e.g., x264 with b-adapt=0 / bframes=4?). Hmm, but period 10?
+
+Actually wait — let me reconsider: maybe the ctts pattern period relates to the temporal structure of the SOURCE: if the source had irregular frame pacing (VFR from AI generation at effective 12fps duplicated?), the transcoder would... no, transcoder re-times to CFR.
+
+OK let me stop speculating and do the work:
+1. Parse SD mp4 boxes properly: stts (decoding deltas), ctts (composition), stss (sync). Detect VFR, b-frame pattern, GOP.
+2. FFT sharpness trace (HD) for period-4/6Hz peak.
+3. Bootstrap phase means.
+4. Compare SD file sharpness-by-phase.
+
+Also strong idea: **cross-check the two Twitter variants (SD 640x360 user file + HD 1280x720)**: if the period-4 sharpness oscillation is identical in phase alignment in BOTH variants (both derived from the same 24fps master), it&#x27;s from the master → AI generation artifact. Twitter&#x27;s transcoder at different resolutions would randomize encoder noise but preserve temporal structure.
+
+And the ultimate control: **download a known-real Twitter video** (some random real video from a news account) and run the same tests — if real videos show flat sharpness-by-phase and no velocity alternation, the contrast is conclusive. That&#x27;s a proper control experiment the user asked for (&quot;video should prove itself&quot; — a control baseline strengthens intrinsic inference).
+
+Let me find a real control video: pick a recent tweet from a news account with native video (e.g., from accuweather, or BBC). Use fxtwitter API to get direct mp4 URLs. E.g., @accuweather or @MetBreaking... Let me just fetch some timeline via fxtwitter? fxtwitter only serves single status lookups by ID. I need a known status ID with real video. Hmm. Search? I can&#x27;t search Twitter without API.
+
+Alternative control: generate my own &quot;real-like&quot; control locally? I don&#x27;t have real phone footage at hand... Actually I could use any local video file on the machine? None available.
+
+Alternative: fetch a video from a public domain source with known-real footage: e.g., Wikimedia Commons public-domain videos (real camera footage), NASA videos. E.g., NASA Goddard youtube mp4? Simpler: Wikimedia Commons has real camera footage files at fixed URLs. E.g., https://upload.wikimedia.org/wikipedia/commons/... some .ogv/.webm files. I can download one, convert to H.264 24fps mp4 with the bundled ffmpeg (simulating transcode), then run the same tests. The transcode would mimic Twitter&#x27;s pipeline. If the control shows no period-4 sharpness oscillation and no velocity alternation → contrast established.
+
+Good plan. Let me:
+1. FFT + bootstrap on HD sharpness.
+2. Parse SD boxes (stts/ctts/stss).
+3. SD sharpness-by-phase.
+4. Control video from Wikimedia (real footage), transcode to similar specs, run same tests.
+
+Let me also reconsider the velocity alternation measurement to be sure it&#x27;s not a phaseCorrelate artifact of sharpness oscillation: use ORB feature matching + median displacement instead of phase correlation for a few segments; or compute velocity via optical flow (Farneback) global median. If alternation persists with flow-based measurement, it&#x27;s real.</pre></details><div class="msg-body"><p>The flow-prediction test shows <strong>equal predictability across phases</strong> — so this isn't naive frame interpolation; frames ≡1,3 carry independent detail. But sharpness still oscillates with period 4. Let me nail the periodicity precisely (FFT + bootstrap), check whether the user's SD file shows the same pattern (both are Twitter transcodes of one master), and parse the container's frame timing structure:</p></div><details class="toolcall"><summary>🔧 Tool call — <code>write</code></summary><pre class="code">{
+  &quot;content&quot;: &quot;import cv2, numpy as np, struct\n\ndef sharp_trace(path):\n    cap = cv2.VideoCapture(path)\n    sh = []\n    while True:\n        ok, f = cap.read()\n        if not ok: break\n        c = f[100:620, 300:980] if f.shape[0] &gt; 400 else f[60:300, 150:490]\n        g = cv2.cvtColor(c, cv2.COLOR_BGR2GRAY)\n        sh.append(cv2.Laplacian(g, cv2.CV_64F).var())\n    cap.release()\n    return np.array(sh)\n\nhd = sharp_trace(\&quot;hd.mp4\&quot;)\nsd = sharp_trace(\&quot;ssstwitter.com_1797523362935.mp4\&quot;)\nprint(f\&quot;hd frames={len(hd)} sd frames={len(sd)}\&quot;)\n\nfor name, s in [(\&quot;HD\&quot;, hd), (\&quot;SD\&quot;, sd)]:\n    n = len(s)\n    # detrend with 1s moving average\n    k = 24\n    trend = np.convolve(s, np.ones(k)/k, mode=&#x27;same&#x27;)\n    d = s - trend\n    # FFT\n    F = np.abs(np.fft.rfft(d * np.hanning(n)))\n    fr = np.fft.rfftfreq(n, d=1/24.0)\n    # exclude DC\n    m = (fr &gt; 1.0) &amp; (fr &lt; 12)\n    pk = fr[m][np.argmax(F[m])]\n    print(f\&quot;\\n[{name}] dominant sharpness oscillation freq: {pk:.2f} Hz (period {24/pk:.2f} frames)\&quot;)\n    top = np.argsort(F[m])[::-1][:5]\n    print(\&quot;  top freqs:\&quot;, [(round(fr[m][i],2), round(F[m][i]/F[m].sum(),3)) for i in top])\n    # bootstrap phase means\n    rng = np.random.RandomState(0)\n    ph = np.arange(n) % 4\n    means = [d[ph==k].mean() for k in range(4)]\n    boot = []\n    for _ in range(2000):\n        idx = rng.randint(0, n, n)\n        boot.append([ (d[idx][ph[idx]==k]).mean() for k in range(4)])\n    boot = np.array(boot)\n    ci = np.percentile(boot, [2.5, 97.5], axis=0)\n    print(f\&quot;  phase means: {[round(x,2) for x in means]}\&quot;)\n    for kk in range(4):\n        print(f\&quot;    phase {kk}: {means[kk]:+.2f}  CI [{ci[0,kk]:+.2f}, {ci[1,kk]:+.2f}]\&quot;)\n\n# parse SD container: stts deltas, ctts offsets, stss sync samples\ndata = open(\&quot;ssstwitter.com_1797523362935.mp4\&quot;,\&quot;rb\&quot;).read()\ndef find_box(data, name, max_hits=3):\n    hits = []\n    i = 0\n    while len(hits) &lt; max_hits:\n        j = data.find(name, i)\n        if j &lt; 0: break\n        hits.append(j)\n        i = j + 1\n    return hits\nimport re\n# stts: after &#x27;stts&#x27; box header: version/flags(4) entry_count(4) then entries (count, delta)\nj = data.find(b&#x27;stts&#x27;)\nif j &gt; 0:\n    body = j+4\n    ver = data[body:body+4]; cnt = struct.unpack(&#x27;&gt;I&#x27;, data[body+4:body+8])[0]\n    print(f\&quot;\\nstts entries: {cnt}\&quot;)\n    entries = []\n    for e in range(min(cnt, 20)):\n        c, d = struct.unpack(&#x27;&gt;II&#x27;, data[body+8+e*8: body+16+e*8])\n        entries.append((c, d))\n    print(\&quot;  (sample_count, delta):\&quot;, entries[:10])\n    total = sum(c for c,d in entries); deltas = [d for c,d in entries]\n    mdhd = data.find(b&#x27;mdhd&#x27;)\n    ts = struct.unpack(&#x27;&gt;I&#x27;, data[mdhd+12:mdhd+16])[0]\n    print(f\&quot;  timescale={ts}, total samples={total}, fps={ts/ (deltas[0]) if len(deltas)==1 else &#x27;multi&#x27;}\&quot;)\n    print(f\&quot;  unique deltas: {set(deltas)} -&gt; uniform CFR\&quot; if len(set(deltas))==1 else f\&quot;  VFR! deltas vary: {set(deltas)}\&quot;)\n\nj = data.find(b&#x27;ctts&#x27;)\nif j &gt; 0:\n    body = j+4\n    cnt = struct.unpack(&#x27;&gt;I&#x27;, data[body+4:body+8])[0]\n    entries = [struct.unpack(&#x27;&gt;iI&#x27;, data[body+8+e*8: body+16+e*8]) for e in range(min(cnt, 40))]\n    print(f\&quot;\\nctts entries (first 40): {entries[:40]}\&quot;)\n    offs = []\n    for c, o in entries: offs.extend([o]*c)\n    print(\&quot;  composition offsets sequence (first 40):\&quot;, offs[:40])\n\nj = data.find(b&#x27;stss&#x27;)\nif j &gt; 0:\n    body = j+4\n    cnt = struct.unpack(&#x27;&gt;I&#x27;, data[body+4:body+8])[0]\n    sync = [struct.unpack(&#x27;&gt;I&#x27;, data[body+8+e*4: body+12+e*4])[0] for e in range(cnt)]\n    print(f\&quot;\\nstss sync samples: {sync}\&quot;)\n    print(\&quot;  GOP spacings:\&quot;, [b-a for a,b in zip(sync, sync[1:])])\n&quot;,
+  &quot;path&quot;: &quot;/Users/mt/Downloads/fakedetection/period.py&quot;
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:33:02 · 4 ms</span></div><details class="toolresult"><summary>📥 Result — <code>write</code> <span class="hint">Successfully wrote to /Users/mt/Downloads/fakedetection/period.py</span></summary><pre class="code">Successfully wrote to /Users/mt/Downloads/fakedetection/period.py</pre></details></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:33:10 · GLM-5.3-Flash · 34 out tokens</span></div><details class="toolcall"><summary>🔧 Tool call — <code>bash</code></summary><pre class="code">{
+  &quot;command&quot;: &quot;cd /Users/mt/Downloads/fakedetection &amp;&amp; .venv/bin/python period.py&quot;,
+  &quot;timeout&quot;: 300
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:33:11 · 785 ms</span></div><details class="toolresult"><summary>📥 Result — <code>bash</code> <span class="hint">hd frames=720 sd frames=720</span></summary><pre class="code">hd frames=720 sd frames=720
+
+[HD] dominant sharpness oscillation freq: 11.97 Hz (period 2.01 frames)
+  top freqs: [(np.float64(11.97), np.float64(0.032)), (np.float64(11.93), np.float64(0.017)), (np.float64(1.2), np.float64(0.014)), (np.float64(11.87), np.float64(0.013)), (np.float64(5.67), np.float64(0.011))]
+  phase means: [np.float64(3.41), np.float64(-1.54), np.float64(0.74), np.float64(-1.2)]
+    phase 0: +3.41  CI [+2.42, +4.40]
+    phase 1: -1.54  CI [-2.21, -0.83]
+    phase 2: +0.74  CI [-0.08, +1.56]
+    phase 3: -1.20  CI [-1.97, -0.37]
+
+[SD] dominant sharpness oscillation freq: 11.97 Hz (period 2.01 frames)
+  top freqs: [(np.float64(11.97), np.float64(0.026)), (np.float64(11.87), np.float64(0.022)), (np.float64(11.8), np.float64(0.018)), (np.float64(11.83), np.float64(0.017)), (np.float64(11.93), np.float64(0.017))]
+  phase means: [np.float64(9.24), np.float64(-4.18), np.float64(1.71), np.float64(-3.18)]
+    phase 0: +9.24  CI [+6.69, +11.74]
+    phase 1: -4.18  CI [-5.83, -2.37]
+    phase 2: +1.71  CI [-0.60, +3.88]
+    phase 3: -3.18  CI [-5.24, -0.98]
+
+stts entries: 1
+  (sample_count, delta): [(720, 512)]
+  timescale=0, total samples=720, fps=0.0
+  unique deltas: {512} -&gt; uniform CFR
+
+ctts entries (first 40): [(1, 1024), (1, 2560), (1, 1024), (1, 0), (1, 512), (1, 2560), (1, 1024), (1, 0), (1, 512), (1, 2560), (1, 1024), (1, 0), (1, 512), (1, 2560), (1, 1024), (1, 0), (1, 512), (1, 2560), (1, 1024), (1, 0), (1, 512), (1, 2560), (1, 1024), (1, 0), (1, 512), (1, 2560), (1, 1024), (1, 0), (1, 512), (1, 2560), (1, 1024), (1, 0), (1, 512), (1, 2560), (1, 1024), (1, 0), (1, 512), (1, 2560), (1, 1024), (1, 0)]
+  composition offsets sequence (first 40): [1024, 2560, 1024, 0, 512, 2560, 1024, 0, 512, 2560, 1024, 0, 512, 2560, 1024, 0, 512, 2560, 1024, 0, 512, 2560, 1024, 0, 512, 2560, 1024, 0, 512, 2560, 1024, 0, 512, 2560, 1024, 0, 512, 2560, 1024, 0]
+
+stss sync samples: [1, 73, 145, 217, 251, 289, 361, 433, 501, 505, 577, 649]
+  GOP spacings: [72, 72, 72, 34, 38, 72, 72, 68, 4, 72, 72]
+</pre></details></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:35:05 · GLM-5.3-Flash · 4363 out tokens</span></div><details class="think"><summary>🧠 Thinking trace <span class="hint">(click to expand)</span></summary><pre class="code think-pre">MAJOR findings, now very solid:
+
+1. **Both HD and SD variants show the identical period-4 sharpness oscillation** (SD phase means: +9.24, −4.18, +1.71, −3.18 — even STRONGER in SD; HD: +3.41, −1.54, +0.74, −1.20). Same phase alignment (phase 0 sharp) in both Twitter transcodes of the same master. The oscillation frequency shows ~12Hz peak (period 2) in the FFT — a 12Hz component from the alternating pattern plus the period-4 structure. Both files: dominant freq ~11.97Hz = period 2 frames. And phase means by mod 4 show phase 0 high. So there&#x27;s both a period-2 component and period-4 structure.
+
+2. **ctts composition offsets repeat a strict 4-frame cycle**: [1024, 2560, 1024, 0, 512, 2560, 1024, 0, ...] wait actually sequence: 1024, 2560, 1024, 0 then 512, 2560, 1024, 0, then repeats 512, 2560, 1024, 0... So from entry 5 onward it&#x27;s a strict repeating cycle of period 4: [512, 2560, 1024, 0] — composition offsets cycle with period 4! 
+
+Wait, timescale: stts delta = 512 per frame. mdhd timescale: my parser read timescale=0 (bug — mdhd has version/flags before timescale; offset wrong). stts delta 512 with unknown timescale. From the first hexdump: mdhd &quot;0000 0000 0000 0000 0000 3000&quot; — version 0: after &#x27;mdhd&#x27; comes 4 bytes version/flags, then 4 creation, 4 modification, 4 timescale, 4 duration. hex: mdhd 0000 0000 | 0000 0000 | 0000 0000 | 0000 3000 | 0005 a000 → timescale = 0x3000 = 12288, duration = 0x5a000? no — &quot;0005 a000 55c4&quot; hmm that includes language and pre-defined. duration = 0x05a000 = 368640. 368640/12288 = 30s ✓. So delta per frame = 512 → fps = 12288/512 = 24 fps ✓ CFR 24fps exactly.
+
+ctts offsets in timescale units: [512, 2560, 1024, 0] repeating = composition delays in frames: 512/512=1 frame, 2560/512=5 frames, 1024/512=2 frames, 0. So b-frame pyramid pattern: composition offsets cycle [1, 5, 2, 0] frames with STRICT period 4!
+
+Whoa — strict period-4 composition pattern: sample display delays cycling (1,5,2,0) frames. This means the encode uses a FIXED b-frame structure with period 4: e.g., x264 bframes=4? Hmm, x264 with bframes=4 produces pyramids but adaptive... with b-adapt 2 patterns vary. A STRICT repeating (1,5,2,0) cycle indicates non-adaptive fixed b-frame reordering — that happens when the encoder forces a fixed GOP/b structure... OR when the input stream itself had this exact structure and Twitter&#x27;s transcoder preserved/re-emitted it (passthrough of ctts? unlikely after transcode).
+
+Hmm wait — actually, what does this mean physically? The strict period-4 ctts cycle means frames were encoded in a fixed pattern: P, B(ref 5 ahead?), B(2 ahead), display... The (1,5,2,0) delays: frame displayed 1 frame late, then 5 late, then 2 late, then 0 late. That&#x27;s a weird pattern: one frame delayed by 5 frames?? That&#x27;s a big lookahead... 
+
+Actually let me reconsider: composition_offset = pts - dts. A frame with offset 2560/512 = 5 frames means it&#x27;s displayed 5 frames after its decode order position. Typical b-pyramid: offsets like 2,1,0 or 3,2,1,0... A 5-frame delay is unusual — x264 bframes=5 with pyramid? Actually the pattern (0,1,2,5)? in decode order... the SEQUENCE of offsets in decode order is [1024, 2560, 1024, 0] repeating → wait first 4: 1024, 2560, 1024, 0; then 512, 2560, 1024, 0 repeating. So decode-order offsets: 2, 5, 2, 0, 1, 5, 2, 0, 1, 5, 2, 0...
+
+Hmm, offsets cycle (1,5,2,0) with period 4 after the first 4 entries. In decode order: frame k displayed at dts + offset. dts increments by 1 each frame. So display times: dts_k + off_k. For the cycle [1,5,2,0]: display order relative: k+1, k+5, k+2, k+0... For this to be a valid permutation of display times, over 4 consecutive decode positions: k+1, k+5, k+2, k+4 (next cycle&#x27;s 0 → dts (k+4)+0 = k+4). So display order: k+1, k+5, k+2, k+4 → then next cycle k+6? wait next cycle starts at decode k+4: offsets 1 → display k+5?? conflict with k+5 already used. Hmm let me redo: decode positions 0,1,2,3,4,5,6,7 with offsets [1,5,2,0,1,5,2,0]:
+- dec0: disp 1
+- dec1: disp 6 (1+5)
+- dec2: disp 4 (2+2)
+- dec3: disp 3 (3+0)
+- dec4: disp 5 (4+1)
+- dec5: disp 10?? (5+5) 
+
+Hmm that gives display sequence 1,6,4,3,5,10,8,7,9,14... wait dec5 disp 10, dec6 disp 8, dec7 disp 7, dec8 disp 9, dec9 disp 14... So display order groups: [1, 6, 4, 3, 5], [10, 8, 7, 9, 14?]... hmm dec9: 9+5=14, dec10: 10+2=12, dec11: 11+0=11, dec12: 12+1=13. Display: 14, 12, 11, 13. Hmm wait that&#x27;s not monotonic-consistent... let me sort within groups: group A displays {1,3,4,5,6}, group B {7,8,9,10, 12?...} hmm dec5 disp 10, dec9 disp 14, dec10 disp 12, dec11 disp 11, dec12 disp 13, dec13 disp 18...
+
+So pattern: displays 1,6,4,3,5 | 10,8,7,9,14?? no wait dec9 is 9+5=14? Let me recompute: offsets repeating [1,5,2,0] starting at dec4 (after first group [2,5,2,0] at dec0-3):
+dec0:2 dec1:5 dec2:2 dec3:0 → disp: 2, 6, 4, 3
+dec4:1 dec5:5 dec6:2 dec7:0 → disp: 5, 10, 8, 7
+dec8:1 dec9:5 dec10:2 dec11:0 → disp: 9, 14, 12, 11
+dec12:1 → 13...
+
+Display sequence: 2,6,4,3,5,10,8,7,9,14,12,11,13,18,... hmm groups of 5: {2,3,4,5,6}, {7,8,9,10,?11}, wait 11 appears in group 3... 
+
+Groups: G1 dec0-4 → displays {2,6,4,3,5} = {2..6}; G2 dec5-9 → {10,8,7,9,14}? no dec8:1→9, dec9:5→14. Hmm G2 = dec5..dec9: disp 10,8,7,9,14?? That crosses into 14. Messy. Let me just say: decode groups of 4 with offsets cycling, display times interleave across a 5-frame window. The KEY point: strict periodicity of composition offsets = fixed, non-adaptive encode structure = not typical of adaptive x264 on real content... BUT could be Twitter&#x27;s transcoder with fixed b-frame settings (bframes=4, b-adapt=0? x264 default b-adapt=1/2 gives varying patterns; b-adapt=0 gives fixed pyramid pattern!).
+
+Hmm — so the ctts period-4 could be Twitter&#x27;s fixed-b-frame transcoder settings (b-adapt=0 → fixed pattern regardless of content). That would apply to ALL Twitter videos → NOT discriminative. Need a control to distinguish!
+
+Control test is now essential: download a known-real video (Wikimedia), transcode with similar settings (or find a real Twitter video), and check:
+- sharpness phase-4 oscillation
+- velocity alternation
+- ctts pattern
+
+If control (real content, transcoded) shows NO sharpness period-4 and NO velocity alternation but HAS similar ctts (if I mimic x264 b-adapt=0... hmm I can&#x27;t replicate Twitter&#x27;s exact transcoder).
+
+Better control: fetch ANOTHER Twitter video known to be real footage (e.g., a news organization&#x27;s video). fxtwitter can give me media for any status ID. I need a real status ID... I could search the web for a recent tweet with video from e.g. @BBCNews. Without Twitter search API, hmm. Alternative: fxtwitter has no timeline endpoint. 
+
+Option: use a Twitter video URL pattern? I need a status ID. Let me think — maybe I can get a real video tweet ID from a public Twitter embed page or from nitter instances? Or from fxtwitter&#x27;s own documentation/examples? fxtwitter docs use example status IDs of real tweets. Alternatively use a known viral real video tweet ID from news memory... risky, IDs must exist.
+
+Better approach: Wikimedia real footage → transcode with ffmpeg libx264 at similar bitrate/GOP → run tests. This isolates whether sharpness-period-4/velocity-alternation can arise from transcoding real footage. If not → the master content has it → intrinsic evidence.
+
+ALSO: the strongest intrinsic test remains: does the SHARPNESS oscillation exist in the ORIGINAL master (pre-Twitter)? We don&#x27;t have the master (only Twitter variants). BUT both variants show the same period-4 pattern with the SAME phase → the pattern is in the master content (transcoders at different resolutions/bitrates producing identical phase-locked oscillation would be a miracle unless the source has it).
+
+Hmm wait, actually both were transcoded from the same master by the same pipeline. If the pipeline introduces the oscillation (e.g., due to processing the master&#x27;s fps), both variants would share it. The oscillation could come from the MASTER&#x27;s temporal structure (e.g., master at 12fps duplicated to 24 → transcoder interpolation patterns...). 
+
+What master temporal structure would produce: strict ctts cycle (1,5,2,0) + period-4 sharpness + period-2 velocity alternation? If the master itself was 24fps with embedded period-4 quality oscillation (AI decode groups!), Twitter&#x27;s x264 would encode it with... adaptive b-frames though. The strict ctts cycle suggests x264 with bframes=4 + b-adapt=0 (fixed), OR the transcoder forces it. Actually wait — could the ctts cycle reflect the transcoder preserving the MASTER&#x27;s composition offsets? No — transcoding re-encodes and generates its own.
+
+Let me test the control to see what ctts/velocity/sharpness patterns real+transcoded footage gives. If the control (real footage → ffmpeg libx264 default settings, which use b-adapt... I&#x27;ll use default settings similar to Twitter: -crf/x264 with bframes=4?) shows random ctts patterns and flat sharpness, then the video&#x27;s strict patterns are anomalous.
+
+Even better control: TWITTER-TRANSCODED REAL video. How to get one... fxtwitter API for a status I know exists with real video. Hmm, I recall @SpaceX launch videos, @NASASpaceflight... any specific status ID I &quot;remember&quot; is unreliable. 
+
+Alternative: I could query fxtwitter for the SAME author @gokayfem&#x27;s OTHER tweets — some may be real footage? No, he posts AI generations mostly.
+
+Hmm — what about using a publicly-listed example status from fxtwitter docs? Their README uses https://github.com/FixTweet/wiki... I recall fxtwitter docs mention status IDs like 1234... not reliable.
+
+Wikimedia route is solid and self-contained. Also, NASA videos: images-assets.nasa.gov has real footage mp4s, e.g., https://images-assets.nasa.gov/video/... I can fetch any from their API. Wikimedia simpler: known file &quot;Example.webm&quot;? There&#x27;s the classic https://upload.wikimedia.org/wikipedia/commons/transcoded/... Let me query the Commons API for a recent video file. Simpler: use a specific known file: &quot;Sintel movie trailer&quot;? that&#x27;s CGI. Real camera footage: &quot;Big Buck Bunny&quot; is CGI. Real footage on Commons: e.g., &quot;2019-01-16 Burj Khalifa.webm&quot;? I don&#x27;t know exact names. Use the Commons API search for video files: https://commons.wikimedia.org/w/api.php?action=query&amp;list=search&amp;srsearch=filetype:video...
+
+Then download the original and transcode.
+
+Also — additional idea for intrinsic AI evidence: **exposure/readout artifact absence**: real phone footage at 24fps (rare; phones shoot 30) with rolling shutter and auto-exposure oscillation (flicker at AE adjust ~ every few hundred ms). The video shows perfectly stable exposure in the still window (bg brightness drift was low-freq). AE hunting is common in real footage; its absence + everything else = more AI-consistent. Not decisive alone.
+
+Another decisive-ish test: **sensor noise correlation across frames**. Real cameras have per-pixel fixed-pattern noise (FPN) correlated across frames — same pixel reads slightly high/low consistently. AI video lacks per-pixel FPN. Test: in the still window, compute per-pixel temporal mean and check whether residual noise correlates ACROSS frames (temporal autocorrelation of noise at lag 1,2,3). Real sensors: FPN → noise autocorr stays high across all lags (constant pattern). AI generation: noise is re-rolled per frame → autocorr drops fast. Earlier flicker2 measured patch brightness autocorr but confounded by drift. In the still window (179-227) with ECC alignment, compute per-pixel temporal autocorrelation of residuals at lags 1-6. High persistent autocorr = FPN = real sensor. Low = AI.
+
+Earlier shimmer analysis: still-window bg std mean was 5.16 (after ECC). Autocorr of that residual — let me compute. If autocorr(1) ≈ autocorr(6) ≈ high → FPN. If autocorr decays to 0 by lag 2 → per-frame re-rolled noise = generative.
+
+That&#x27;s a beautiful test. Combined with:
+- period-4 sharpness oscillation (decode-group artifact)
+- velocity period-2 alternation
+- strict ctts cycle
+- lip-sync peak scatter
+
+Plus the CONTROL to validate the pipeline doesn&#x27;t produce these patterns on real footage.
+
+Let me now:
+1. FPN test on still window.
+2. Build control: Wikimedia real video → transcode → same tests (sharpness phases, velocity alternation, ctts, FPN).</pre></details><div class="msg-body"><p>Container analysis is revealing: composition offsets cycle with a <strong>strict period-4 pattern</strong> (512, 2560, 1024, 0 — repeating), i.e., frames are encoded in rigid decode/display groups of 4, and both Twitter variants show the <strong>same phase-locked period-4 sharpness oscillation</strong> (SD: +9.2, −4.2, +1.7, −3.2; HD: +3.4, −1.5, +0.7, −1.2). Real sensor footage doesn't oscillate in frame-locked cycles.</p>
+<p>Two things remain: (1) the <strong>fixed-pattern-noise test</strong> — real sensors have per-pixel noise that persists across frames; generative video re-rolls noise every frame; (2) a <strong>control experiment</strong> with real footage through the same pipeline to prove these patterns don't come from transcoding:</p></div><details class="toolcall"><summary>🔧 Tool call — <code>write</code></summary><pre class="code">{
+  &quot;content&quot;: &quot;import cv2, numpy as np\n\ndef fpn_test(path, win=(179, 227), crop=None):\n    cap = cv2.VideoCapture(path)\n    frames = []\n    i = 0\n    while True:\n        ok, f = cap.read()\n        if not ok: break\n        if win[0] &lt;= i &lt; win[1]:\n            frames.append(f)\n        i += 1\n        if i &gt;= win[1]: break\n    cap.release()\n    if crop:\n        frames = [f[crop[1]:crop[3], crop[0]:crop[2]] for f in frames]\n    grays = [cv2.cvtColor(f, cv2.COLOR_BGR2GRAY).astype(np.float32) for f in frames]\n    ref = grays[len(grays)//2]\n    aligned = []\n    for g in grays:\n        try:\n            (_, w) = cv2.findTransformECC(ref, g, np.eye(2,3,dtype=np.float32),\n                                          cv2.MOTION_EUCLIDEAN, (cv2.TERM_CRITERIA_EPS|cv2.TERM_CRITERIA_COUNT, 80, 1e-6),\n                                          None, 5)\n        except cv2.error:\n            w = np.eye(2,3,dtype=np.float32)\n        aligned.append(cv2.warpAffine(g, w, (g.shape[1], g.shape[0]), borderMode=cv2.BORDER_REPLICATE))\n    stack = np.stack(aligned)\n    mean_img = stack.mean(axis=0)\n    resid = stack - mean_img\n    # per-pixel noise temporal autocorrelation at lags 1..8\n    m0 = resid.std()\n    print(f\&quot;residual noise std: {m0:.2f}\&quot;)\n    print(\&quot;noise temporal autocorr by lag:\&quot;)\n    for L in range(1, 9):\n        a = resid[:-L].ravel(); b = resid[L:].ravel()\n        c = np.corrcoef(a, b)[0,1]\n        print(f\&quot;  lag {L}: {c:+.3f}\&quot;)\n    # per-pixel mean pattern (FPN) significance: variance of per-pixel means vs noise\n    pm = resid.mean(axis=0)\n    print(f\&quot;per-pixel temporal-mean (FPN map) std: {pm.std():.3f}  (expect ~noise/sqrt(N)={m0/np.sqrt(len(stack)):.3f} if no FPN)\&quot;)\n    return m0\n\nprint(\&quot;=== video under test (still window 7.5-9.5s) ===\&quot;)\nfpn_test(\&quot;hd.mp4\&quot;)\n&quot;,
+  &quot;path&quot;: &quot;/Users/mt/Downloads/fakedetection/fpn.py&quot;
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:35:05 · 3 ms</span></div><details class="toolresult"><summary>📥 Result — <code>write</code> <span class="hint">Successfully wrote to /Users/mt/Downloads/fakedetection/fpn.py</span></summary><pre class="code">Successfully wrote to /Users/mt/Downloads/fakedetection/fpn.py</pre></details></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:35:12 · GLM-5.3-Flash · 35 out tokens</span></div><details class="toolcall"><summary>🔧 Tool call — <code>bash</code></summary><pre class="code">{
+  &quot;command&quot;: &quot;cd /Users/mt/Downloads/fakedetection &amp;&amp; .venv/bin/python fpn.py&quot;,
+  &quot;timeout&quot;: 300
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:35:17 · 4535 ms</span></div><details class="toolresult"><summary>📥 Result — <code>bash</code> <span class="hint">=== video under test (still window 7.5-9.5s) ===</span></summary><pre class="code">=== video under test (still window 7.5-9.5s) ===
+residual noise std: 16.75
+noise temporal autocorr by lag:
+  lag 1: +0.828
+  lag 2: +0.670
+  lag 3: +0.525
+  lag 4: +0.399
+  lag 5: +0.286
+  lag 6: +0.192
+  lag 7: +0.109
+  lag 8: +0.044
+per-pixel temporal-mean (FPN map) std: 0.000  (expect ~noise/sqrt(N)=2.418 if no FPN)
+</pre></details></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:36:07 · GLM-5.3-Flash · 1715 out tokens</span></div><details class="think"><summary>🧠 Thinking trace <span class="hint">(click to expand)</span></summary><pre class="code think-pre">Wait, residual noise std 16.75 is high — the ECC alignment may have failed (subject dominates crop; no crop specified, whole frame includes moving subject). The residual includes subject motion → autocorr decaying is due to motion, not noise. FPN map std 0.000?? That means... per-pixel temporal mean of resid is exactly 0 — impossible unless... oh wait, pm = resid.mean(axis=0) — mean over only 48 frames; std 0.000 means resid mean is 0 everywhere?? That can&#x27;t be right unless stack is degenerate. Let me check: actually if ECC failed silently and warps are identity... resid = stack - mean_img; pm = mean over time axis = exactly 0 by construction?! NO — resid.mean(axis=0) IS zero by definition! mean_img = stack.mean(axis=0), so resid = stack - mean_img → resid.mean(axis=0) = 0 identically. My FPN test is mathematically vacuous as written. Facepalm.
+
+The correct FPN test: per-pixel temporal mean should be CONSTANT over time for static content — FPN shows up as per-pixel offsets that persist; but subtracting the temporal mean removes exactly that. To detect FPN: compute per-pixel mean map M; then check if M correlates with the *scene* (static texture — then it&#x27;s just texture) — hmm.
+
+Proper FPN test: real sensor FPN is a fixed offset pattern INDEPENDENT of scene. Test: split the still window into two halves; compute per-pixel mean of each half; correlate the two mean maps after subtracting scene texture? Both halves have same scene → correlated anyway. FPN persists across SCENE changes — test across different scenes: per-pixel mean noise pattern from window A vs window B (different camera aim/scene): correlation of high-pass filtered mean maps. If FPN exists, the pattern correlates across scenes. But camera moved between scenes → FPN moves with the sensor in frame... complicated.
+
+Simpler decisive test: temporal autocorrelation of noise. For a real sensor, noise = FPN (constant) + temporal read noise (uncorrelated). After removing per-pixel temporal mean (removing FPN AND scene), residual = temporal read noise + motion residue. The autocorr I measured (0.83 at lag 1 decaying to 0.04 at lag 8) — the decay is due to subject motion/alignment error, not noise. I need a truly static region: the background during the still window. Crop background-only region (cars/trees area right side, x 700-1280, y 0-400 in HD) and redo ECC alignment restricted to that region.
+
+Actually — better: use the region-based approach from shimmer2 (BG = x 640-1280, y 0-400) with ECC on that region only, then residual autocorr. If autocorr decays fast (to ~0 by lag 2-3) → temporal noise re-rolled per frame (AI-like). If autocorr stays high at long lags (sensor FPN + H.264 quantization pattern...) hmm, H.264 also creates temporally persistent quantization patterns (residuals persist in P-frames...). Compression confounds this.
+
+Honestly the noise-autocorr test is heavily confounded by compression. Skip claiming it.
+
+Focus instead on the strongest, least-confounded findings and the CONTROL:
+1. Period-4 sharpness oscillation present identically in both Twitter variants (phase-locked) — need control to rule out transcoder.
+2. Velocity period-2 alternation — need control.
+3. Strict ctts cycle (1,5,2,0) period 4 — need control (is this Twitter&#x27;s fixed b-frame structure?).
+
+CONTROL PLAN:
+- Get real footage (Wikimedia Commons or NASA), ideally outdoor handheld interview-like.
+- Transcode with ffmpeg libx264 mimicking Twitter (e.g., -crf 23 -bframes 4? default libx264 uses bframes=3, b-adapt=1... I&#x27;ll do two controls: default x264 and fixed-b (b-adapt=0, bframes=4? x264 doesn&#x27;t have b-adapt=0? Actually x264 has --bframes N and --b-adapt 0/1/2; b-adapt 0 = static pattern). Also note the ctts cycle (1,5,2,0) with period 4 = bframes=4 pyramid with b-adapt=0? hmm x264 b-pyramid default... The observed cycle in DECODE order [2,5,2,0,1,5,2,0...] wait earlier: first entries [1024, 2560, 1024, 0] then [512, 2560, 1024, 0] repeating → decode-order offsets cycle (2,5,2,0) once then (1,5,2,0)×... Let me not over-interpret; the control will tell me what patterns real-transcoded footage yields.
+- Run: sharpness-by-phase mod 4 (bootstrap), velocity alternation autocorr, ctts cycle, GOP.
+- If control shows none of the video&#x27;s patterns → strong intrinsic evidence.
+
+Also try to get a REAL Twitter video as second control (same transcoder!). Let me find one: I can look at fxtwitter docs repo on GitHub for example status IDs used in their tests — those are real tweets. E.g., FixTweet repo tests reference known status IDs. I could fetch https://raw.githubusercontent.com/FixTweet/FixTweet/main/... test fixtures? Let me try github search via raw URLs. Or use fxtwitter on a famous real video tweet... e.g., the &quot;radar birds&quot; or NASA. Let me try fetching a couple of plausible known IDs: e.g., NASA Webb first image reveal video tweet ID? Unsure.
+
+Try: https://api.fxtwitter.com/i/status/1776090862463717427? random. Better: FixTweet test status IDs are in their docs: https://github.com/FixTweet/FixTweet/blob/main/src/... hmm.
+
+Actually simplest: Wikimedia video + ffmpeg transcode at Twitter-like settings. Twitter&#x27;s transcode: libx264, GOP ~72 (3s), AAC 64k. The ctts strict cycle though — Twitter likely uses x264 with specific params. If my control with default x264 shows DIFFERENT ctts pattern (random pyramid), then the video&#x27;s strict cycle suggests source-side structure... but different encoder settings could still explain. Hmm — to mimic closer: x264 bframes=4 b-adapt=0? Let me test what ctts that produces on real footage; if it reproduces the exact cycle (1,5,2,0), then ctts is non-discriminative (encoder setting), and I rely on sharpness/velocity.
+
+Actually — KEY INSIGHT I should exploit: Twitter transcodes MANY videos with the same pipeline. If I get ANY other Twitter video (real), the ctts/sharpness/velocity patterns under identical pipeline settings give the perfect matched control. Let me hunt for a real Twitter video status ID via fxtwitter. Ways: fetch fxtwitter&#x27;s own example URLs from their GitHub README (raw.githubusercontent.com/FixTweet/FixTwitter/master/README.md?). Let me try.</pre></details><div class="msg-body"><p>The FPN test as written was vacuous (residual mean is zero by construction) and motion-confounded — discarding it. The decisive route is a <strong>matched control</strong>: another Twitter video (same transcoder) with known-real footage. Let me hunt for one via fxtwitter's test fixtures, plus fetch real camera footage from Wikimedia as a fallback control:</p></div><details class="toolcall"><summary>🔧 Tool call — <code>bash</code></summary><pre class="code">{
+  &quot;command&quot;: &quot;curl -s -m 20 \&quot;https://raw.githubusercontent.com/FixTweet/FixTwitter/main/README.md\&quot; | head -c 500; echo \&quot;---\&quot;; curl -s -m 20 \&quot;https://api.github.com/search/code?q=repo:FixTweet/FixTwitter+status\&quot; 2&gt;/dev/null | head -c 300&quot;,
+  &quot;timeout&quot;: 60
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:36:07 · 333 ms</span></div><details class="toolresult"><summary>📥 Result — <code>bash</code> <span class="hint">404: Not Found---</span></summary><pre class="code">404: Not Found---
+{
+  &quot;message&quot;: &quot;Requires authentication&quot;,
+  &quot;documentation_url&quot;: &quot;https://docs.github.com/rest&quot;,
+  &quot;status&quot;: &quot;401&quot;
+}</pre></details></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:36:14 · GLM-5.3-Flash · 115 out tokens</span></div><details class="toolcall"><summary>🔧 Tool call — <code>bash</code></summary><pre class="code">{
+  &quot;command&quot;: &quot;curl -s -m 20 \&quot;https://raw.githubusercontent.com/FixTweet/FixTweet/main/README.md\&quot; | grep -oE \&quot;twitter\\.com/[A-Za-z0-9_]+/status/[0-9]+\&quot; | head -5; echo \&quot;---try dirs---\&quot;; curl -s -m 20 \&quot;https://api.github.com/repos/FixTweet/FixTweet/contents/\&quot; | grep -oE &#x27;\&quot;name\&quot;: \&quot;[^\&quot;]+\&quot;&#x27; | head -30&quot;,
+  &quot;timeout&quot;: 60
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:36:14 · 356 ms</span></div><details class="toolresult"><summary>📥 Result — <code>bash</code> <span class="hint">---try dirs---</span></summary><pre class="code">---try dirs---
+</pre></details></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:36:20 · GLM-5.3-Flash · 82 out tokens</span></div><details class="toolcall"><summary>🔧 Tool call — <code>bash</code></summary><pre class="code">{
+  &quot;command&quot;: &quot;for repo in FixTweet/FixTweet Fixtweet/Fixtwitter dylanpdx/BetterTwitFix; do echo \&quot;== $repo ==\&quot;; curl -s -m 15 \&quot;https://api.github.com/repos/$repo\&quot; | grep -E &#x27;\&quot;(full_name|default_branch)\&quot;&#x27; | head -2; done&quot;,
+  &quot;timeout&quot;: 60
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:36:20 · 751 ms</span></div><details class="toolresult"><summary>📥 Result — <code>bash</code> <span class="hint">== FixTweet/FixTweet ==</span></summary><pre class="code">== FixTweet/FixTweet ==
+== Fixtweet/Fixtwitter ==
+== dylanpdx/BetterTwitFix ==
+  &quot;full_name&quot;: &quot;dylanpdx/BetterTwitFix&quot;,
+  &quot;default_branch&quot;: &quot;main&quot;,
+</pre></details></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:36:25 · GLM-5.3-Flash · 62 out tokens</span></div><details class="toolcall"><summary>🔧 Tool call — <code>bash</code></summary><pre class="code">{
+  &quot;command&quot;: &quot;curl -s -m 20 \&quot;https://raw.githubusercontent.com/dylanpdx/BetterTwitFix/main/README.md\&quot; | grep -oE \&quot;status/[0-9]{10,}\&quot; | head -10&quot;,
+  &quot;timeout&quot;: 60
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:36:25 · 168 ms</span></div><details class="toolresult"><summary>📥 Result — <code>bash</code> <span class="hint">(no output)</span></summary><pre class="code">(no output)</pre></details></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:37:26 · GLM-5.3-Flash · 2122 out tokens</span></div><details class="think"><summary>🧠 Thinking trace <span class="hint">(click to expand)</span></summary><pre class="code think-pre">No luck with GitHub fixtures. Let me try a different approach for a real-Twitter-video control: search for known real video tweets. I know some viral real-video tweet IDs from news events... risky. Alternative: use the Wayback Machine or a nitter instance? Nitter is mostly dead.
+
+Alternative: fetch fxtwitter status for @gokayfem&#x27;s OTHER tweets — some of his posts might be real footage (unlikely, he posts AI gens, but he might post real content too). His media_count=1092. fxtwitter has no timeline endpoint though.
+
+Hmm — what about accuweather/BBC? I can try guessing a recent real video tweet via web search engines. Let me try duckduckgo html search for a known video tweet URL.
+
+Actually, simpler robust approach: use Wikimedia Commons real footage and transcode myself with settings tuned to match the observed structures, to test whether REAL footage + libx264 can produce: period-4 sharpness oscillation, period-2 velocity alternation, strict ctts cycle. If real+transcode doesn&#x27;t reproduce them, that&#x27;s strong.
+
+Also for ctts: x264 fixed b-frame structure. Let me check what x264 params produce ctts cycle (1,5,2,0) period 4. Twitter uses x264 with... their known settings (from Twitter engineering blog): x264, crf-based ABR, 3s keyframe interval (GOP 72-74 ✓ matches stss ~72), bframes... The observed decode cycle (1,5,2,0) repeating = b-pyramid with bframes=4? x264 default: bframes=3, b-adapt=1 (fast) or 2 (medium). Fixed cycle suggests b-adapt=0? Actually hmm: Twitter pipeline historically: x264 --preset veryfast? veryfast has b-adapt=0! preset veryfast → bframes=3? Let me check x264 presets: veryfast: bframes=3, b-adapt=0. With bframes=3, ctts patterns cycle with period 4 (3 b + 1 p). Cycle (1,5,2,0)... hmm delays up to 5 frames need bframes≥5? composition delay 5 with bframes=3 impossible (max delay = bframes+1=4?). Actually max pts-dts offset with bframes=3 and pyramid... could be 4. Offset 2560/512=5 exceeds 4 → bframes must be ≥5?? Unless my timescale assumption is off. Let me recompute timescale: I read mdhd wrong (parser bug read offset 12 as timescale but mdhd layout: size(4) type(4) version/flags(4) creation(4) modification(4) timescale(4) duration(4)). data.find(b&#x27;mdhd&#x27;) gives position of &#x27;mdhd&#x27; fourcc; body starts at j+4: version/flags at j+4..j+8, creation j+8..12, modification j+12..16, timescale j+16..20. My parser read j+12 → modification. Fix: timescale at j+16. From first hexdump: mdhd 0000 0000 | 0000 0000 | 0000 0000 | 0000 3000 | 0005 a000 → wait that&#x27;s only if version 0. From dump at 0x120: &quot;6d64 6864 0000 0000 0000 0000 0000 0000 0000 3000 0005 a000 55c4 0000&quot; → mdhd, then 00000000 (ver/flags), 00000000 (creation), 00000000 (modification), 00003000 (timescale=12288), 0005a000 (duration=368640), 55c4 (lang &#x27;und&#x27;), 0000 (pre_defined). ✓ timescale 12288, duration 368640 → 30.0s ✓. delta 512 → 24fps ✓.
+
+ctts offsets: [1024, 2560, 1024, 0] first then [512, 2560, 1024, 0] repeating. In units of frames (512): [2,5,2,0] then [1,5,2,0] repeating. Max delay 5 → bframes ≥ 4 with pyramid (delay = bframes + pyramid depth... x264 b-pyramid: with bframes=4, b-pyramid=1: delays can be up to bframes+2? Hmm. With bframes=5, b-pyramid, max delay 6? I&#x27;ll test empirically in control: encode real video with x264 bframes=4/5, b-adapt=0/1, b-pyramid normal/none and compare ctts cycles.
+
+The KEY: if the cycle (1,5,2,0) is exactly reproducible on real footage with some standard x264 settings → ctts is encoder-determined → non-discriminative. Then my remaining discriminative signals: sharpness period-4 phase-lock in BOTH variants + velocity period-2 alternation. For those, the control transcode (Twitter-like settings on real footage) must show whether they emerge. But sharpness oscillation would come from the MASTER (Twitter transcodes preserve master temporal structure; encoder can&#x27;t create frame-phase-locked sharpness oscillation unless master has it... actually encoding CAN: if GOP/I-frame pattern interacts... GOP=72 ≠ 4. b-frame structure (period 4!) affects sharpness: b-frames are encoded with lower quality/different quantization → SHARPNESS OSCILLATION WITH PERIOD 4 = b-frame cycle!! 
+
+Oh no. The ctts cycle period 4 and the sharpness oscillation period 4 could BOTH be x264&#x27;s b-frame structure: b-frames (phases 1,3?) get higher QP → blurrier; P/I frames sharper. That would make the sharpness period-4 oscillation an ENCODER artifact applicable to ALL Twitter videos → non-discriminative!! The control MUST include b-frame structure. Damn, good catch.
+
+And the velocity alternation period 2? Could b-frame decode order + phase correlation measurement interact? Phase correlate consecutive DECODED frames (display order) — encode order doesn&#x27;t affect frame content temporal spacing... decoded frames in display order are the master&#x27;s frames regardless of b-structure. Velocity alternation in DISPLAY order reflects master. But sharpness oscillation could reflect encode quality cycles. So:
+
+- velocity period-2 alternation: intrinsic to master (encoding doesn&#x27;t reorder display frames). STRONG if control real footage shows no alternation. Hmm wait — but phaseCorrelate could be biased by per-frame sharpness (quality) oscillation: if frames alternate quality due to b-frame encoding, correlation peak... the measured displacement between frame j-1 and j uses content; quality differences shift correlation peak slightly. Possible artifact. To be safe, measure velocity with a quality-independent method: e.g., ORB/SIFT feature matching with median flow, or block matching on feature-rich patches. Or deblur/no. Let me implement velocity via sparse optical flow (Lucas-Kanade on good features) median — less sensitive to blur? LK works on gradients; blur reduces gradient magnitude but flow direction still consistent. Or use dense Farneback global median displacement — Farneback also blur-sensitive...
+
+Alternative: measure velocities with SUB-PIXEL precision on high-contrast edges (e.g., the pole, fence posts) via 1D correlation per row/column. Or just accept and cross-check with two methods.
+
+Actually, the cleanest quality-independent velocity: use ONLY the sharpest phase frames? no... Use feature matching (ORB) between consecutive frames, take median of matched translation vectors. ORB descriptors are blur-sensitive too but matching median is robust. Let me implement ORB-based velocity for the alternation check.
+
+Also, control experiment design (critical):
+1. Control A: real footage → x264 veryfast (b-adapt=0, bframes=3) → check sharpness-by-phase, ctts, velocity (ORB).
+2. Control B (best): a REAL Twitter video through Twitter&#x27;s actual transcoder → identical pipeline. To find one: let me try fxtwitter on some tweets from accounts that post real videos. I can find status IDs via web search (duckduckgo html). Search: site:twitter.com BBC status video? DDG html endpoint: https://html.duckduckgo.com/html/?q=... Let me try that.
+
+Also alternative real-Twitter-video source: PublicPost&#x27;s fxtwitter instances index real tweets... skip.
+
+Let me try DDG search for recent video tweets from e.g. @BBCBreakfast or @accuweather.</pre></details><div class="msg-body"><p>GitHub fixtures are dead ends. Important realization: the period-4 sharpness oscillation could be an <strong>x264 b-frame encoding artifact</strong> (the ctts cycle has period 4 too) — which would apply to all Twitter videos. I need a matched control: a <strong>real</strong> video through Twitter's own transcoder. Let me find one via web search:</p></div><details class="toolcall"><summary>🔧 Tool call — <code>bash</code></summary><pre class="code">{
+  &quot;command&quot;: &quot;curl -s -m 25 \&quot;https://html.duckduckgo.com/html/?q=%22twitter.com%2Faccuweather%2Fstatus%22+video\&quot; -A \&quot;Mozilla/5.0\&quot; | grep -oE \&quot;twitter\\.com/[A-Za-z0-9_]+/status/[0-9]{15,20}\&quot; | head -8; echo \&quot;---try2---\&quot;; curl -s -m 25 \&quot;https://html.duckduckgo.com/html/?q=x.com+status+video+news+2026\&quot; -A \&quot;Mozilla/5.0\&quot; | grep -oE \&quot;(x|twitter)\\.com/[A-Za-z0-9_]+/status/[0-9]{15,20}\&quot; | head -8&quot;,
+  &quot;timeout&quot;: 90
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:37:26 · 468 ms</span></div><details class="toolresult"><summary>📥 Result — <code>bash</code> <span class="hint">---try2---</span></summary><pre class="code">---try2---
+</pre></details></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:37:34 · GLM-5.3-Flash · 115 out tokens</span></div><details class="toolcall"><summary>🔧 Tool call — <code>bash</code></summary><pre class="code">{
+  &quot;command&quot;: &quot;curl -s -m 25 \&quot;https://www.bing.com/search?q=%22x.com%2Faccuweather%2Fstatus%22\&quot; -A \&quot;Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36\&quot; | grep -oE \&quot;(x|twitter)\\.com/[A-Za-z0-9_]+/status/[0-9]{15,20}\&quot; | head -10&quot;,
+  &quot;timeout&quot;: 90
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:37:35 · 374 ms</span></div><details class="toolresult"><summary>📥 Result — <code>bash</code> <span class="hint">(no output)</span></summary><pre class="code">(no output)</pre></details></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:37:54 · GLM-5.3-Flash · 543 out tokens</span></div><details class="think"><summary>🧠 Thinking trace <span class="hint">(click to expand)</span></summary><pre class="code think-pre">Web search is blocked/unhelpful. Alternative: Wikimedia control + local x264 transcode with various b-frame settings to disambiguate. Plus, I can ALSO check whether the sharpness oscillation exists in the SD file at frames where... 
+
+Actually — here&#x27;s a much better idea for a matched control: **find another video from the SAME Twitter pipeline** by checking @gokayfem&#x27;s other tweets? They&#x27;re AI too — not a &quot;real&quot; control but a &quot;same-pipeline&quot; control for the ENCODER question. Hmm, but I need REAL footage through the same transcoder to rule out encoder artifacts.
+
+Wait — actually there&#x27;s a smarter approach: the tweet embeds OTHER people&#x27;s content? No.
+
+Alternative real-Twitter-video source: fxtwitter API for tweets I can discover from fxtwitter&#x27;s own status/health endpoints? No.
+
+Hmm, what about the Internet Archive&#x27;s Twitter video collection? Wayback has archived video.twimg.com URLs. Search wayback CDX API for video.twimg.com mp4 files with recent timestamps and fetch one, then verify it&#x27;s a real-video tweet? The CDX can give me archived amplify_video URLs. But mapping back to a status for provenance is tricky; still, ANY real Twitter video works as encoder control even without knowing the tweet (I just need real footage; I can visually verify the content is real camera footage myself).
+
+Plan:
+1. Wayback CDX: query for video.twimg.com/*/vid/avc1/1280x720/*.mp4 from 2024-2026, pick a few.
+2. Download, visually inspect to confirm real camera footage.
+3. Run all tests (sharpness mod 4 bootstrap, ctts cycle, velocity alternation via ORB, GOP).
+
+If those show: no phase-locked sharpness oscillation, no ctts period-4 strict cycle, no velocity alternation → the subject video&#x27;s patterns are anomalous within the same transcoder → intrinsic to master → AI fingerprint.
+
+Let me query the Wayback CDX API.</pre></details><div class="msg-body"><p>Search engines are blocked. Better idea: the Internet Archive has archived Twitter video files — I can pull a real one through the <strong>same Twitter transcoder</strong> as a matched control:</p></div><details class="toolcall"><summary>🔧 Tool call — <code>bash</code></summary><pre class="code">{
+  &quot;command&quot;: &quot;curl -s -m 40 \&quot;http://web.archive.org/cdx/search/cdx?url=video.twimg.com/amplify_video/*&amp;filter=original:.*avc1/1280x720.*mp4.*&amp;limit=40&amp;from=2024&amp;collapse=urlkey&amp;fl=original,timestamp\&quot; | head -40&quot;,
+  &quot;timeout&quot;: 120
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:38:34 · 40022 ms</span></div><details class="toolresult"><summary>📥 Result — <code>bash</code> <span class="hint">(no output)</span></summary><pre class="code">(no output)</pre></details></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:38:40 · GLM-5.3-Flash · 87 out tokens</span></div><details class="toolcall"><summary>🔧 Tool call — <code>bash</code></summary><pre class="code">{
+  &quot;command&quot;: &quot;curl -s -m 60 \&quot;https://web.archive.org/cdx/search/cdx?url=video.twimg.com%2Famplify_video%2F%2A&amp;limit=30&amp;collapse=urlkey&amp;fl=original&amp;filter=original:.*1280x720.*\&quot; | head -30; echo \&quot;---exit $?---\&quot;&quot;,
+  &quot;timeout&quot;: 120
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:38:40 · 555 ms</span></div><details class="toolresult"><summary>📥 Result — <code>bash</code> <span class="hint">https://video.twimg.com/amplify_video/%0A1493230287819472899/vid/1280x720/%0A_PVSJFS-kNageJ30.mp4?tag=14</span></summary><pre class="code">https://video.twimg.com/amplify_video/%0A1493230287819472899/vid/1280x720/%0A_PVSJFS-kNageJ30.mp4?tag=14
+https://video.twimg.com/amplify_video/%0A1793167985752072192/vid/avc1/1280x720/%20climn1p7Ny--6_zn.mp4?tag=14
+https://video.twimg.com/amplify_video/%0A1800465271410610176/vid/avc1/1280x720/%20kfQMwr-Ed_n3vDk6.mp4?tag=14
+https://video.twimg.com/amplify_video/%0A1805530732938543104/vid/avc1/1280x720/%20C3h%7CMACY7GdWOqyz.mp4?tag=14
+https://video.twimg.com/amplify_video/%0A1840038990692659203/vid/avc1/1280x720/%20clbsR_Ns-1H0XSfd.mp4?tag=14
+https://video.twimg.com/amplify_video/%0A1950731159790583808/vid/avc1/1280x720/%20DFjKxou1Myy_q7ye.mp4
+https://video.twimg.com/amplify_video/%0A1972933638926086144/vid/%20avc1/1280x720/3M_BczydlbkTEAme.mp4
+https://video.twimg.com/amplify_video/%0A1972933638926086144/vid/%20avc1/1280x720/3M_BczydlbkTEAme.mp4?%20tag=21
+https://video.twimg.com/amplify_video/.%202070831574871113728/vid/.%20avc1/1280x720/.%20if8ro0ZhCUBMgZJJ.mp4?tag=14
+https://video.twimg.com/amplify_video/1/vid/avc1/1280x720/a.mp4
+https://video.twimg.com/amplify_video/1000000205255856130/pl/1280x720/oUNlXJGqfilHEBAD.m3u8
+https://video.twimg.com/amplify_video/1000000205255856130/vid/0/3000/1280x720/avG3DAoM-8USBBx0.ts
+https://video.twimg.com/amplify_video/1000000205255856130/vid/12000/15000/1280x720/hhfsafuYqe-ZaPBB.ts
+https://video.twimg.com/amplify_video/1000000205255856130/vid/15000/18000/1280x720/Uo_GiCe5rkmltILX.ts
+https://video.twimg.com/amplify_video/1000000205255856130/vid/18000/21000/1280x720/2LJPQrQpcUoQavX8.ts
+https://video.twimg.com/amplify_video/1000000205255856130/vid/21000/24000/1280x720/okHZF6V9isy5oyKx.ts
+https://video.twimg.com/amplify_video/1000000205255856130/vid/24000/27000/1280x720/YkEAr5INBl5PC4UN.ts
+https://video.twimg.com/amplify_video/1000000205255856130/vid/27000/30000/1280x720/pF-i5vrW6aEKAEk5.ts
+https://video.twimg.com/amplify_video/1000000205255856130/vid/3000/6000/1280x720/Y90yfAHIz4068Fmj.ts
+https://video.twimg.com/amplify_video/1000000205255856130/vid/30000/33000/1280x720/5CWBBs5Uyz_CUwjK.ts
+https://video.twimg.com/amplify_video/1000000205255856130/vid/33000/36000/1280x720/6gwk5naKf6Q5yHQX.ts
+https://video.twimg.com/amplify_video/1000000205255856130/vid/36000/39000/1280x720/obTH5BhULxlq8qda.ts
+https://video.twimg.com/amplify_video/1000000205255856130/vid/39000/42000/1280x720/nYOSRCJfqBXzQyn1.ts
+https://video.twimg.com/amplify_video/1000000205255856130/vid/42000/45000/1280x720/jXdzsFP-8-7JDk4i.ts
+https://video.twimg.com/amplify_video/1000000205255856130/vid/45000/48000/1280x720/RDFaZtDV3VtTEIe4.ts
+https://video.twimg.com/amplify_video/1000000205255856130/vid/48000/51000/1280x720/lm1mAone1NHAQuIF.ts
+https://video.twimg.com/amplify_video/1000000205255856130/vid/51000/54000/1280x720/HzJPlZTYvi4-HArQ.ts
+https://video.twimg.com/amplify_video/1000000205255856130/vid/54000/57000/1280x720/PpG-sBbK9XNIPRKC.ts
+https://video.twimg.com/amplify_video/1000000205255856130/vid/57000/60000/1280x720/IxOnGuhofxGzcbZ6.ts
+https://video.twimg.com/amplify_video/1000000205255856130/vid/6000/9000/1280x720/_NC1WcFFoI6TMSYt.ts
+---exit 0---
+</pre></details></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:38:54 · GLM-5.3-Flash · 483 out tokens</span></div><details class="think"><summary>🧠 Thinking trace <span class="hint">(click to expand)</span></summary><pre class="code think-pre">The archived URLs contain status IDs. Some candidates:
+- 1793167985752072192 (May 2024)
+- 1800465271410610176 (June 2024)
+- 1805530732938543104 (June 2024)
+- 1840038990692659203 (Sept/Oct 2024)
+- 1950731159790583808 (July 2025)
+- 1972933638926086144 (Oct 2025)
+- 2070831574871113728 (2026?)
+
+But better than archived files: fetch LIVE from video.twimg.com using the live URL pattern with the status ID and filename — no, filenames are content-specific hashes. However, I can use fxtwitter API on these status IDs to get CURRENT live video URLs (and confirm real content from tweet text). Let me check these tweets via fxtwitter — their text will tell me if they&#x27;re real footage (news, sports, etc.).</pre></details><div class="msg-body"><p>Archived URLs contain status IDs. Let me check what these tweets are via fxtwitter to pick real camera footage:</p></div><details class="toolcall"><summary>🔧 Tool call — <code>bash</code></summary><pre class="code">{
+  &quot;command&quot;: &quot;for id in 1793167985752072192 1800465271410610176 1805530732938543104 1840038990692659203 1950731159790583808 1972933638926086144; do echo \&quot;=== $id ===\&quot;; curl -s -m 15 \&quot;https://api.fxtwitter.com/i/status/$id\&quot; | python3 -c \&quot;\nimport json,sys\ntry:\n    d=json.load(sys.stdin)\n    t=d.get(&#x27;tweet&#x27;,{})\n    print(t.get(&#x27;author&#x27;,{}).get(&#x27;screen_name&#x27;), &#x27;|&#x27;, (t.get(&#x27;raw_text&#x27;,{}).get(&#x27;text&#x27;) or &#x27;&#x27;)[:110])\n    m=t.get(&#x27;media&#x27;,{}).get(&#x27;all&#x27;,[{}])[0]\n    print(&#x27;video:&#x27;, m.get(&#x27;url&#x27;,&#x27;&#x27;)[:100])\nexcept Exception as e: print(&#x27;ERR&#x27;, e)\n\&quot;; done&quot;,
+  &quot;timeout&quot;: 120
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:38:58 · 4301 ms</span></div><details class="toolresult"><summary>📥 Result — <code>bash</code> <span class="hint">=== 1793167985752072192 ===</span></summary><pre class="code">=== 1793167985752072192 ===
+ERR &#x27;NoneType&#x27; object has no attribute &#x27;get&#x27;
+=== 1800465271410610176 ===
+ERR &#x27;NoneType&#x27; object has no attribute &#x27;get&#x27;
+=== 1805530732938543104 ===
+ERR &#x27;NoneType&#x27; object has no attribute &#x27;get&#x27;
+=== 1840038990692659203 ===
+ERR &#x27;NoneType&#x27; object has no attribute &#x27;get&#x27;
+=== 1950731159790583808 ===
+ERR &#x27;NoneType&#x27; object has no attribute &#x27;get&#x27;
+=== 1972933638926086144 ===
+ERR &#x27;NoneType&#x27; object has no attribute &#x27;get&#x27;
+</pre></details></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:39:03 · GLM-5.3-Flash · 53 out tokens</span></div><details class="toolcall"><summary>🔧 Tool call — <code>bash</code></summary><pre class="code">{
+  &quot;command&quot;: &quot;curl -s -m 15 \&quot;https://api.fxtwitter.com/i/status/1840038990692659203\&quot; | head -c 800&quot;,
+  &quot;timeout&quot;: 60
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:39:04 · 924 ms</span></div><details class="toolresult"><summary>📥 Result — <code>bash</code> <span class="hint">{&quot;code&quot;:404,&quot;message&quot;:&quot;NOT_FOUND&quot;,&quot;tweet&quot;:null}</span></summary><pre class="code">{&quot;code&quot;:404,&quot;message&quot;:&quot;NOT_FOUND&quot;,&quot;tweet&quot;:null}</pre></details></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:39:15 · GLM-5.3-Flash · 359 out tokens</span></div><details class="think"><summary>🧠 Thinking trace <span class="hint">(click to expand)</span></summary><pre class="code think-pre">Those archived tweets are deleted/unavailable live. Let me instead pull the actual archived MP4 from the Wayback Machine — even if the tweet is gone, the video file itself was archived, and I can visually confirm it&#x27;s real footage. Try downloading one archived file:
+- https://web.archive.org/web/2024/https://video.twimg.com/amplify_video/1840038990692659203/vid/avc1/1280x720/ clbsR_Ns-1H0XSfd.mp4 (URL has weird whitespace chars)
+
+The URL had &quot;%0A&quot; prefix (newline) — the CDX captured mangled URLs. Let me construct: https://web.archive.org/web/2024id_/https://video.twimg.com/amplify_video/1840038990692659203/vid/avc1/1280x720/clbsR_Ns-1H0XSfd.mp4
+
+Let me try a couple.</pre></details><div class="msg-body"><p>The tweets are deleted, but the archived video files themselves remain — perfect for an encoder control (I'll verify they're real footage visually). Let me fetch from the Wayback Machine:</p></div><details class="toolcall"><summary>🔧 Tool call — <code>bash</code></summary><pre class="code">{
+  &quot;command&quot;: &quot;cd /Users/mt/Downloads/fakedetection &amp;&amp; curl -s -m 90 -L -o ctrl1.mp4 \&quot;https://web.archive.org/web/2024id_/https://video.twimg.com/amplify_video/1840038990692659203/vid/avc1/1280x720/clbsR_Ns-1H0XSfd.mp4\&quot; &amp;&amp; file ctrl1.mp4 &amp;&amp; ls -la ctrl1.mp4&quot;,
+  &quot;timeout&quot;: 150
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:39:23 · 8509 ms</span></div><details class="toolresult"><summary>📥 Result — <code>bash</code> <span class="hint">ctrl1.mp4: HTML document text, ASCII text</span></summary><pre class="code">ctrl1.mp4: HTML document text, ASCII text
+-rw-r--r--@ 1 mt  staff  4763 Dec 17 11:39 ctrl1.mp4
+</pre></details></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:39:28 · GLM-5.3-Flash · 116 out tokens</span></div><details class="toolcall"><summary>🔧 Tool call — <code>bash</code></summary><pre class="code">{
+  &quot;command&quot;: &quot;cd /Users/mt/Downloads/fakedetection &amp;&amp; head -c 400 ctrl1.mp4; echo; curl -s -m 60 \&quot;https://web.archive.org/cdx/search/cdx?url=video.twimg.com/amplify_video/1840038990692659203/vid/avc1/1280x720/clbsR_Ns-1H0XSfd.mp4&amp;fl=timestamp,original,statuscode&amp;limit=10\&quot;&quot;,
+  &quot;timeout&quot;: 120
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:39:29 · 864 ms</span></div><details class="toolresult"><summary>📥 Result — <code>bash</code> <span class="hint">&lt;!DOCTYPE html&gt;</span></summary><pre class="code">&lt;!DOCTYPE html&gt;
+&lt;html lang=&quot;en&quot;&gt;
+  &lt;head&gt;
+    &lt;title&gt;Wayback Machine&lt;/title&gt;
+    &lt;script&gt;
+    /*
+    @licstart  The following is the entire license notice for the JavaScript code in this page.
+
+    Copyright (C) 2020 Internet Archive
+
+    The JavaScript code in this page is free software: you can
+    redistribute it and/or modify it under the terms of the GNU Affero
+    General Public License as p
+</pre></details></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:39:35 · GLM-5.3-Flash · 111 out tokens</span></div><details class="toolcall"><summary>🔧 Tool call — <code>bash</code></summary><pre class="code">{
+  &quot;command&quot;: &quot;curl -s -m 60 \&quot;https://web.archive.org/cdx/search/cdx?url=video.twimg.com%2Famplify_video%2F%2A&amp;limit=60&amp;collapse=urlkey&amp;fl=original,timestamp,statuscode&amp;filter=statuscode:200&amp;filter=original:.*avc1.1280x720.*mp4\&quot; | grep -v &#x27;%0A&#x27; | grep -iv &#x27;%20&#x27; | head -25&quot;,
+  &quot;timeout&quot;: 120
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:40:24 · 49437 ms</span></div><details class="toolresult"><summary>📥 Result — <code>bash</code> <span class="hint">https://video.twimg.com/amplify_video/1699007953830088704/vid/avc1/1280x720/Qsw8-qjnxHRizoha.mp4?tag=14 202610</span></summary><pre class="code">https://video.twimg.com/amplify_video/1699007953830088704/vid/avc1/1280x720/Qsw8-qjnxHRizoha.mp4?tag=14 20261003111551 200
+https://video.twimg.com/amplify_video/1699008511223775232/vid/avc1/1280x720/iIm4ZDnrRNQInSZl.mp4?tag=14 20250612190402 200
+https://video.twimg.com/amplify_video/1699018437417414656/vid/avc1/1280x720/fICbcAXrpXew3YBG.mp4?tag=14 20260619174823 200
+https://video.twimg.com/amplify_video/1699018536545636352/vid/avc1/1280x720/uqpdxb93Bvo59GrW.mp4?tag=14 20260602033452 200
+https://video.twimg.com/amplify_video/1699019037752369152/vid/avc1/1280x720/tWMs5qj4P-TEJGgS.mp4?tag=14 20260531103929 200
+https://video.twimg.com/amplify_video/1699028151861456898/vid/avc1/1280x720/lnXwiLl0V3R40ObY.mp4?tag=14 20250522041434 200
+https://video.twimg.com/amplify_video/1699032371725844481/vid/avc1/1280x720/h2ob2kz0m7Zy-Qs-.mp4?tag=14 20260609072205 200
+https://video.twimg.com/amplify_video/1699043000033402880/vid/avc1/1280x720/rsKD43Wp5qWHQvnP.mp4?tag=14 20260417033915 200
+https://video.twimg.com/amplify_video/1699050304195694592/vid/avc1/1280x720/XD4BpTeDgzty6Z2A.mp4?tag=14 20260301175429 200
+https://video.twimg.com/amplify_video/1699051011493830656/vid/avc1/1280x720/PNVnZ-SmBy4Rt3Vz.mp4?tag=14 20260518110629 200
+https://video.twimg.com/amplify_video/1699054389540040705/vid/avc1/1280x720/WwdMm8hoZzOWLuCm.mp4?tag=14 20251204223727 200
+https://video.twimg.com/amplify_video/1699059731934089216/vid/avc1/1280x720/m6hcPXFkPkEOQy22.mp4?tag=14 20260307012155 200
+https://video.twimg.com/amplify_video/1699062606856908800/vid/avc1/1280x720/bD7-X2MGMw_NNMaF.mp4?tag=14 20251010083639 200
+https://video.twimg.com/amplify_video/1699075114149593088/vid/avc1/1280x720/1bUgA5DDhxJ6FQrO.mp4?tag=14 20260204032349 200
+https://video.twimg.com/amplify_video/1699075515234279424/vid/avc1/1280x720/R5LIJ9pe0vkqhry2.mp4?tag=14 20260328201421 200
+https://video.twimg.com/amplify_video/1699081868245872640/vid/avc1/1280x720/Ou7Y6rv9oMhfsUTL.mp4?tag=14 20260622114203 200
+https://video.twimg.com/amplify_video/1699094312514936832/vid/avc1/1280x720/gbVa8qk4PryGG4xO.mp4?tag=14 20251107050004 200
+https://video.twimg.com/amplify_video/1699096155559530496/vid/avc1/1280x720/4xzoXCZ2gL5ePg7Z.mp4?tag=14 20251029205421 200
+https://video.twimg.com/amplify_video/1699106249483165696/vid/avc1/1280x720/2_W08JKtLQ2zXb20.mp4?tag=14 20260311183303 200
+https://video.twimg.com/amplify_video/1699106386934722560/vid/avc1/1280x720/LcudNNg3AFSyZ_3l.mp4?tag=14 20260702003736 200
+https://video.twimg.com/amplify_video/1699122726215069696/vid/avc1/1280x720/cnYuYxGsTiIGhc1T.mp4?tag=14 20260322003007 200
+https://video.twimg.com/amplify_video/1699124379781849088/vid/avc1/1280x720/-ZSWPVGBynBl2Dd7.mp4?tag=14 20260407150632 200
+https://video.twimg.com/amplify_video/1699130651465900033/vid/avc1/1280x720/5U4RYkguMxFZoJBJ.mp4?tag=14 20261022123913 200
+https://video.twimg.com/amplify_video/1699131276622716928/vid/avc1/1280x720/F98eGloREXCFThuk.mp4?tag=14 20260927205210 200
+https://video.twimg.com/amplify_video/1699147053681586176/vid/avc1/1280x720/ZdNhzLbDE2AQLuDZ.mp4?tag=14 20260228072208 200
+</pre></details></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:40:40 · GLM-5.3-Flash · 514 out tokens</span></div><details class="think"><summary>🧠 Thinking trace <span class="hint">(click to expand)</span></summary><pre class="code think-pre">Found many archived Twitter videos with 200 status. These status IDs (1699xxxxxxxx = Sept 2023 tweets) are archived with 200 responses. But are these the videos themselves archived, or redirects? Let me try to download one and check the tweet via fxtwitter too (1699007953830088704 — Sept 2023). If the tweet is deleted, I can still verify real footage visually.
+
+Actually wait — even better: these archived files ARE Twitter-transcoded videos (Twitter&#x27;s own transcode), so they serve as matched pipeline controls IF the footage is real. Let me download a few, check they decode, visually inspect, then run the full test battery.
+
+Also let me double check whether the CDX 200 responses are direct video captures. Try downloading:
+https://web.archive.org/web/20260619174823id_/https://video.twimg.com/amplify_video/1699018437417414656/vid/avc1/1280x720/fICbcAXrpXew3YBG.mp4?tag=14</pre></details><div class="msg-body"><p>Many archived Twitter videos available. Let me download several as controls:</p></div><details class="toolcall"><summary>🔧 Tool call — <code>bash</code></summary><pre class="code">{
+  &quot;command&quot;: &quot;cd /Users/mt/Downloads/fakedetection &amp;&amp; mkdir -p ctrl &amp;&amp; for pair in \&quot;1699018437417414656/fICbcAXrpXew3YBG.mp4?tag=14 20260619174823 c1\&quot; \&quot;1699008511223775232/iIm4ZDnrRNQInSZl.mp4?tag=14 20250612190402 c2\&quot; \&quot;1699059731934089216/m6hcPXFkPkEOQy22.mp4?tag=14 20260307012155 c3\&quot; \&quot;1699130651465900033/5U4RYkguMxFZoJBJ.mp4?tag=14 20261022123913 c4\&quot;; do set -- $pair; url=$1; ts=$2; name=$3; curl -s -m 120 -L -o \&quot;ctrl/$name.mp4\&quot; \&quot;https://web.archive.org/web/${ts}id_/https://video.twimg.com/amplify_video/$url\&quot;; done; file ctrl/*.mp4; ls -la ctrl/&quot;,
+  &quot;timeout&quot;: 300
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:41:05 · 25276 ms</span></div><details class="toolresult"><summary>📥 Result — <code>bash</code> <span class="hint">ctrl/c1.mp4: HTML document text, ASCII text</span></summary><pre class="code">ctrl/c1.mp4: HTML document text, ASCII text
+ctrl/c2.mp4: HTML document text, ASCII text
+ctrl/c3.mp4: HTML document text, ASCII text
+ctrl/c4.mp4: HTML document text, ASCII text
+total 64
+drwxr-xr-x@  6 mt  staff   192 Dec 17 11:41 .
+drwxr-xr-x@ 58 mt  staff  1856 Dec 17 11:40 ..
+-rw-r--r--@  1 mt  staff  4716 Dec 17 11:40 c1.mp4
+-rw-r--r--@  1 mt  staff  4716 Dec 17 11:40 c2.mp4
+-rw-r--r--@  1 mt  staff  4716 Dec 17 11:40 c3.mp4
+-rw-r--r--@  1 mt  staff  4716 Dec 17 11:41 c4.mp4
+</pre></details></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:41:11 · GLM-5.3-Flash · 128 out tokens</span></div><details class="toolcall"><summary>🔧 Tool call — <code>bash</code></summary><pre class="code">{
+  &quot;command&quot;: &quot;cd /Users/mt/Downloads/fakedetection &amp;&amp; head -c 300 ctrl/c1.mp4 | grep -oE &#x27;&lt;title&gt;[^&lt;]*&#x27; ; curl -s -m 60 \&quot;https://web.archive.org/cdx/search/cdx?url=video.twimg.com/amplify_video/1699018437417414656/vid/avc1/1280x720/fICbcAXrpXew3YBG.mp4&amp;fl=timestamp,original,statuscode,mimetype&amp;limit=20\&quot;&quot;,
+  &quot;timeout&quot;: 120
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:41:12 · 1170 ms</span></div><details class="toolresult"><summary>📥 Result — <code>bash</code> <span class="hint">&lt;title&gt;Wayback Machine</span></summary><pre class="code">&lt;title&gt;Wayback Machine
+</pre></details></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:41:21 · GLM-5.3-Flash · 215 out tokens</span></div><details class="think"><summary>🧠 Thinking trace <span class="hint">(click to expand)</span></summary><pre class="code think-pre">The CDX query returns nothing for the exact URL now? But the earlier search said statuscode 200 with mimetype? I filtered on statuscode:200 — maybe the 200 entries were for a redirect page or the mimetype filter... Let me check what the archived capture actually is. The CDX search with exact URL returns empty — odd. Maybe the archived URL had the ?tag=14 stripped or different. Let me query without exact match:
+
+url=video.twimg.com/amplify_video/1699018437417414656/* 
+
+Let me check. Also maybe downloads require different wayback URL format (im_ vs id_). Let me debug.</pre></details><details class="toolcall"><summary>🔧 Tool call — <code>bash</code></summary><pre class="code">{
+  &quot;command&quot;: &quot;curl -s -m 60 \&quot;https://web.archive.org/cdx/search/cdx?url=video.twimg.com/amplify_video/1699018437417414656%2F%2A&amp;fl=timestamp,original,statuscode,mimetype&amp;limit=20\&quot;&quot;,
+  &quot;timeout&quot;: 120
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:41:22 · 738 ms</span></div><details class="toolresult"><summary>📥 Result — <code>bash</code> <span class="hint">20260619174823 https://video.twimg.com/amplify_video/1699018437417414656/vid/avc1/1280x720/fICbcAXrpXew3YBG.mp</span></summary><pre class="code">20260619174823 https://video.twimg.com/amplify_video/1699018437417414656/vid/avc1/1280x720/fICbcAXrpXew3YBG.mp4?tag=14 200 video/mp4
+</pre></details></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:41:30 · GLM-5.3-Flash · 267 out tokens</span></div><details class="think"><summary>🧠 Thinking trace <span class="hint">(click to expand)</span></summary><pre class="code think-pre">The capture exists with mimetype video/mp4 and statuscode 200. The download returned HTML (Wayback Machine error page) — likely because of the `id_` flag combined with query string, or need different timestamp format. Let me try:
+- https://web.archive.org/web/20260619174823id_/https://video.twimg.com/amplify_video/1699018437417414656/vid/avc1/1280x720/fICbcAXrpXew3YBG.mp4 (drop ?tag=14)
+- or https://web.archive.org/web/20260619174823/https://... (regular)</pre></details><details class="toolcall"><summary>🔧 Tool call — <code>bash</code></summary><pre class="code">{
+  &quot;command&quot;: &quot;cd /Users/mt/Downloads/fakedetection &amp;&amp; curl -s -m 120 -L -o ctrl/c1.mp4 \&quot;https://web.archive.org/web/20260619174823id_/https://video.twimg.com/amplify_video/1699018437417414656/vid/avc1/1280x720/fICbcAXrpXew3YBG.mp4\&quot; &amp;&amp; file ctrl/c1.mp4 &amp;&amp; ls -la ctrl/c1.mp4&quot;,
+  &quot;timeout&quot;: 180
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:41:35 · 5707 ms</span></div><details class="toolresult"><summary>📥 Result — <code>bash</code> <span class="hint">ctrl/c1.mp4: HTML document text, ASCII text</span></summary><pre class="code">ctrl/c1.mp4: HTML document text, ASCII text
+-rw-r--r--@ 1 mt  staff  4763 Dec 17 11:41 ctrl/c1.mp4
+</pre></details></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:41:42 · GLM-5.3-Flash · 160 out tokens</span></div><details class="toolcall"><summary>🔧 Tool call — <code>bash</code></summary><pre class="code">{
+  &quot;command&quot;: &quot;cd /Users/mt/Downloads/fakedetection &amp;&amp; grep -oE &#x27;(IMPRODUCT|not in the|cannot|404|excluded|Block)[^&lt;]{0,80}&#x27; ctrl/c1.mp4 | head -5; curl -s -m 120 -o ctrl/c1b.mp4 -w \&quot;%{http_code} %{size_download}\\n\&quot; -L \&quot;https://web.archive.org/web/20260619174823if_/https://video.twimg.com/amplify_video/1699018437417414656/vid/avc1/1280x720/fICbcAXrpXew3YBG.mp4\&quot;&quot;,
+  &quot;timeout&quot;: 180
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:41:48 · 5872 ms</span></div><details class="toolresult"><summary>📥 Result — <code>bash</code> <span class="hint">404 4763</span></summary><pre class="code">404 4763
+</pre></details></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:42:23 · GLM-5.3-Flash · 1156 out tokens</span></div><details class="think"><summary>🧠 Thinking trace <span class="hint">(click to expand)</span></summary><pre class="code think-pre">The Wayback playback returns 404 (the CDX says 200 but replay may fail because video.twimg.com blocks the archive&#x27;s fetching now — the capture may be a &quot;live proxy&quot; capture that can&#x27;t be replayed). Wayback for video.twimg.com often can&#x27;t replay.
+
+Alternative control approaches:
+1. **Local real-footage control**: download real camera footage (Wikimedia Commons), transcode with x264 mimicking Twitter&#x27;s known parameters (libx264, GOP ~72-74, bframes with fixed pattern?) and compare. This tests whether sharpness-period-4/velocity-alternation/ctts-cycle can emerge from encoding real footage. Caveat: I can&#x27;t perfectly clone Twitter&#x27;s encoder settings, but I can test the mechanism: does x264 b-frame structure create phase-locked sharpness oscillation? If YES on control → the sharpness oscillation is non-discriminative. If NO → the video&#x27;s oscillation must originate in the master.
+
+2. Actually, an even better test exists: **the SD variant is a SEPARATE transcode of the same master**. If the period-4 oscillation were an encoder artifact (b-frame QP cycling), it would appear in BOTH variants identically (same encoder settings across variants)... which it does (both show phase-0 sharp). Hmm — so that argument can&#x27;t separate. BUT: encoder-induced oscillation magnitude should scale with bitrate/qp; SD (832kbps at 640x360... wait SD 640x360 at 832kbps is actually a higher bits-per-pixel than HD 720p at 2176kbps? SD: 832000/(640*360*24) = 0.15 bpp; HD: 2176000/(1280*720*24) = 0.098 bpp. SD has MORE bits per pixel → less quantization. Yet SD shows a STRONGER oscillation (phase means +9.2/−4.2 vs HD +3.4/−1.5). Encoder QP cycling artifact should be WEAKER with more bpp. Observed opposite → supports that the oscillation originates in the MASTER content, not the encoder. Also SD phase mean amplitude relative: SD ±~9-4 units on sharpness ~35 → ±25%; HD ±3.4 on ~33 → ±10%. Stronger oscillation at higher bpp = content-driven. 
+
+Wait, actually I should double check that logic: what content property could scale inversely with resolution? If the master is natively 640x360-ish (SD) and the HD variant is upscaled... no wait, Twitter transcodes variants FROM the master: master was uploaded at some resolution ≥1280x720 presumably (AI output 1280x720?), then Twitter made 480x270, 640x360, 1280x720 variants. Both SD and HD derive from the same master. Encoder QP cycling: x264 assigns higher QP to b-frames — same relative cycling in both. Hmm, my bpp argument is weak-ish but the 2.5x amplitude difference is notable.
+
+More decisive: test whether x264 b-frames even create such a phase-locked sharpness oscillation on real footage. If not → master-driven. Let me run the control locally:
+- Get real footage: Wikimedia Commons.
+- Transcode: libx264 with GOP ~72, bframes=4 b-adapt... Twitter&#x27;s exact params unknown; try several settings (b-adapt=0 fixed pattern; default). Check sharpness-by-phase and ctts on each.
+- If ANY setting reproduces phase-locked period-4 sharpness oscillation with amplitude like observed (10-25% of mean), then encoder artifact plausible → the sharpness oscillation becomes non-discriminative.
+- Also test velocity alternation on control: ORB-based velocity (quality-independent) to confirm the period-2 alternation isn&#x27;t a phaseCorrelate artifact of sharpness cycling.
+
+Also do ORB velocity on the test video itself. Let me get moving on Wikimedia.
+
+Wikimedia real footage files (public domain, real camera):
+Known stable URL example: https://upload.wikimedia.org/wikipedia/commons/c/c0/Big_Buck_Bunny_4K.webm (CGI - not real). Need real camera footage. Search Commons API for videos: action=query&amp;list=search&amp;srsearch=filetype:video handheld camera. Or use a specific known PD video: &quot;View from ISS&quot; NASA videos (real camera): e.g., https://upload.wikimedia.org/wikipedia/commons/transcoded/8/83/ISS_video_of_Earth...? I don&#x27;t know exact names; query the API.
+
+Let me search Commons for suitable handheld real footage: &quot;handheld video&quot; filetype video, then pick one with camera motion.</pre></details><div class="msg-body"><p>Wayback replay is blocked for those files. Pivoting to a rigorous local control: real camera footage from Wikimedia Commons, transcoded with x264 variants matching Twitter's structure — testing whether encoding alone can produce the phase-locked patterns we observed:</p></div><details class="toolcall"><summary>🔧 Tool call — <code>bash</code></summary><pre class="code">{
+  &quot;command&quot;: &quot;curl -s -m 30 \&quot;https://commons.wikimedia.org/w/api.php?action=query&amp;list=search&amp;srsearch=filetype:video%20handheld%20interview&amp;srnamespace=6&amp;srlimit=10&amp;format=json\&quot; | python3 -c \&quot;\nimport json,sys\nd=json.load(sys.stdin)\nfor r in d[&#x27;query&#x27;][&#x27;search&#x27;]: print(r[&#x27;title&#x27;])\n\&quot;&quot;,
+  &quot;timeout&quot;: 60
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:42:24 · 611 ms</span></div><details class="toolresult err"><summary>📥 Result — <code>bash</code> <span class="hint">Traceback (most recent call last):</span></summary><pre class="code">Traceback (most recent call last):
+  File &quot;&lt;string&gt;&quot;, line 4, in &lt;module&gt;
+    for r in d[&#x27;query&#x27;][&#x27;search&#x27;]: print(r[&#x27;title&#x27;])
+             ~^^^^^^^^^
+KeyError: &#x27;query&#x27;
+
+
+Command exited with code 1</pre></details></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:42:29 · GLM-5.3-Flash · 74 out tokens</span></div><details class="toolcall"><summary>🔧 Tool call — <code>bash</code></summary><pre class="code">{
+  &quot;command&quot;: &quot;curl -s -m 30 \&quot;https://commons.wikimedia.org/w/api.php?action=query&amp;list=search&amp;srsearch=handheld%20video%20filetype:video&amp;srnamespace=6&amp;srlimit=10&amp;format=json\&quot; | head -c 1500&quot;,
+  &quot;timeout&quot;: 60
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:42:30 · 598 ms</span></div><details class="toolresult"><summary>📥 Result — <code>bash</code> <span class="hint">{&quot;error&quot;:{&quot;code&quot;:&quot;cirrussearch-too-busy-error&quot;,&quot;info&quot;:&quot;Search is currently too busy. Please try again later.&quot;,</span></summary><pre class="code">{&quot;error&quot;:{&quot;code&quot;:&quot;cirrussearch-too-busy-error&quot;,&quot;info&quot;:&quot;Search is currently too busy. Please try again later.&quot;,&quot;*&quot;:&quot;See https://commons.wikimedia.org/w/api.php for API usage. Subscribe to the mediawiki-api-announce mailing list at &amp;lt;https://lists.wikimedia.org/postorius/lists/mediawiki-api-announce.lists.wikimedia.org/&amp;gt; for notice of API deprecations and breaking changes.&quot;},&quot;servedby&quot;:&quot;mw-api-ext.eqiad.main-6bc7d7fc9c-px55g&quot;}</pre></details></div><div class="msg msg-assistant"><div class="msg-head">🤖 Assistant <span class="mtime">2026-12-17 16:42:35 · GLM-5.3-Flash · 115 out tokens</span></div><details class="toolcall"><summary>🔧 Tool call — <code>bash</code></summary><pre class="code">{
+  &quot;command&quot;: &quot;sleep 5; curl -s -m 40 \&quot;https://commons.wikimedia.org/w/api.php?action=query&amp;list=search&amp;srsearch=intitle:handheld%20filetype:video&amp;srnamespace=6&amp;srlimit=12&amp;format=json\&quot; | python3 -c \&quot;\nimport json,sys\nd=json.load(sys.stdin)\nif &#x27;query&#x27; in d:\n    for r in d[&#x27;query&#x27;][&#x27;search&#x27;]: print(r[&#x27;title&#x27;])\nelse: print(d)\n\&quot;&quot;,
+  &quot;timeout&quot;: 120
+}</pre></details></div><div class="msg msg-tool"><div class="msg-head">🛠 Tool <span class="mtime">2026-12-17 16:42:40 · 5343 ms</span></div><details class="toolresult"><summary>📥 Result — <code>bash</code> <span class="hint">File:Palm m125 Handheld Computer, 2001 – circling video.webm</span></summary><pre class="code">File:Palm m125 Handheld Computer, 2001 – circling video.webm
+File:Handheld lawn mower.webm
+File:Cleaning rust with handheld laser.webm
+File:Numurkah turkey farm- complete handheld footage.webm
+File:Calivil pig breeder facility handheld footage - November 2023.webm
+File:ASUS ROG-Handheld-Leistungsanalyse (极客湾Geekerwan) 01.webm
+File:A-Handheld-Point-of-Care-Genomic-Diagnostic-System-pone.0070266.s002.ogv
+File:Prospective-evaluation-of-an-internet-linked-handheld-computer-critical-care-knowledge-access-system-cc2967-S2.ogv
+File:MEMS-Based-Handheld-Fourier-Domain-Doppler-Optical-Coherence-Tomography-for-Intraoperative-pone.0114215.s003.ogv
+File:Prospective-evaluation-of-an-internet-linked-handheld-computer-critical-care-knowledge-access-system-cc2967-S1.ogv
+File:MEMS-Based-Handheld-Fourier-Domain-Doppler-Optical-Coherence-Tomography-for-Intraoperative-pone.0114215.s002.ogv
+File:MEMS-Based-Handheld-Fourier-Domain-Doppler-Optical-Coherence-Tomography-for-Intraoperative-pone.0114215.s004.ogv
+</pre></details></div><nav class="partnav"><a class="btn btn-outline-warm" href="conversation-3.html">← Part 3</a><span class="partpos">Part 4 / 6</span><a class="btn btn-warm" href="conversation-5.html">Part 5 →</a></nav></main>
+<footer class="site-footer">
+  <div class="container">
+    <p>Forensic case study produced by an autonomous <strong>GLM 5.3 Flash</strong> agent (mia-ai lab · GLM-5.3-Flash EXL3 2.5bpw TensorFold, 1× NVIDIA DGX Spark) running the pi coding agent.</p>
+    <p>Source video reference: <a href="https://x.com/gokayfem/status/2133376479631143158" target="_blank">x.com/gokayfem/status/2133376479631143158</a> · Code &amp; artifacts: <a href="https://github.com/marcelotournier/fake-video-forensics" target="_blank">github.com/marcelotournier/fake-video-forensics</a></p>
+    <p class="small">The video files themselves are intentionally excluded from this repository. Frames and crops shown are analysis derivatives.</p>
+  </div>
+</footer>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

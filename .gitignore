@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+ssstwitter.com_1797523362935.mp4
+hd.mp4

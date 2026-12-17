@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Investigation — Is this video fake?</title>
+<meta name="description" content="Step-by-step forensic investigation story of an AI-generated video.">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700&display=swap" rel="stylesheet">
+<link href="assets/site.css" rel="stylesheet">
+
+</head>
+<body>
+<nav class="navbar navbar-expand-md navbar-dark site-nav">
+  <div class="container">
+    <a class="navbar-brand brand" href="index.html">🎞 Is this video fake?</a>
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#nav">
+      <span class="navbar-toggler-icon"></span></button>
+    <div class="collapse navbar-collapse" id="nav">
+      <ul class="navbar-nav ms-auto">
+        <li class="nav-item"><a class="nav-link " href="index.html">Home</a></li>
+        <li class="nav-item"><a class="nav-link active" href="investigation.html">Investigation</a></li>
+        <li class="nav-item"><a class="nav-link " href="evidence.html">Evidence</a></li>
+        <li class="nav-item"><a class="nav-link " href="conversation-1.html">Conversation</a></li>
+        <li class="nav-item"><a class="nav-link " href="about.html">About &amp; Repo</a></li>
+        <li class="nav-item"><a class="nav-link nav-repo" href="https://github.com/marcelotournier/fake-video-forensics" target="_blank">⭐ GitHub repo</a></li>
+      </ul>
+    </div>
+  </div>
+</nav>
+<main class="container main">
+<div class="pagehead"><h1>The investigation, step by step</h1>
+<p class="lead">How an agent with no eyes but tools — OpenCV, ffmpeg, scipy — took apart a video that “is a bit scary because it is too real”.</p></div>
+
+<div class="stepcard">
+  <h2>1 · First contact &amp; metadata</h2>
+  <p>The only file in the working directory: <code>ssstwitter.com_1797523362935.mp4</code> (1.26&nbsp;MB).
+  macOS metadata said: 640×360, exactly 30.000&nbsp;s, 24&nbsp;fps CFR, H.264 + AAC, encoded with <code>libx264</code>,
+  muxed by an “X-Qaptuur muxer”, downloaded via ssstwitter.com from an <code>ssscdn.io</code> URL that matches
+  Twitter's own 640×360 video variant. The filename embeds a Twitter status ID —
+  <strong>2133376479631143158</strong>.</p>
+  <p>Decoding that snowflake ID gave the posting time: <strong>2026-12-17 01:39:23.619 UTC</strong> — the same day the file was downloaded.</p>
+</div>
+
+<div class="stepcard">
+  <h2>2 · Visual inspection — everything looks real</h2>
+  <p>720 frames extracted; 16 keyframes and 3× zoomed face crops examined visually. Motion continuity (no freezes
+  or stalls), natural sweat and skin texture, a real ear and hairline in profile view, plausible background characters,
+  a man with an arm sling, natural teeth during a laugh, correct hands and fingers, intact fence mesh. Every classic
+  deepfake tell: <strong>absent</strong>.</p>
+  <figure class="frame-fig"><img src="faces/face_0315.jpg" class="img-fluid rounded" loading="lazy" style="max-width:420px" alt="face crop">
+  <figcaption>3× face crop at t≈13&nbsp;s — no blending seams, natural texture</figcaption></figure>
+</div>
+
+<div class="stepcard">
+  <h2>3 · Provenance — the tweet admits it</h2>
+  <p>The fxtwitter API returned the post: verified account <strong>@gokayfem</strong>, bio “Creative Engineer @fal”:</p>
+  <blockquote class="tweetquote">“Meta Muse Video 2 is a bit scary because it is too real!”</blockquote>
+  <p>An AI-industry engineer sharing a sample from Meta's video model. Verdict seemed settled —
+  <em>until the user rejected external evidence</em>: “the video should prove itself.”</p>
+</div>
+
+<div class="stepcard">
+  <h2>4 · The intrinsic hunt comes up empty</h2>
+  <p>Texture-boiling maps, background-object tracking (parked cars, secondary people), hands and fingers at 3×,
+  teeth, bottle label, fence mesh, audio envelope, room tone, breath onsets, reverb tails — all clean or
+  non-discriminative. A fixed-ROI lip-sync test hinted at randomly scattered audio↔mouth lags, but a moving
+  handheld camera made it only moderate-confidence.</p>
+</div>
+
+<div class="stepcard">
+  <h2>5 · The decisive fingerprint: motion cadence</h2>
+  <p>Frame-to-frame camera velocity, measured two independent ways (phase correlation and ORB feature tracking,
+  which is immune to sharpness differences), showed a <strong>period-2 alternation</strong>: fast, slow, fast, slow —
+  locked to frame parity, ~16–25&nbsp;% amplitude, present in <em>both</em> Twitter transcodes, across all 21 motion
+  windows (windowed lag-1 ratio autocorrelation <strong>−0.63</strong>).</p>
+  <p>Real handheld footage never does this: camera inertia makes consecutive velocity <em>ratios</em> uncorrelated.
+  Simulating a real 30→24&nbsp;fps resample produced autocorrelation ≈&nbsp;0. The alternation is the signature of
+  motion sampled at ~12&nbsp;fps with synthetic in-between frames — a generative pipeline upsampling to 24&nbsp;fps.</p>
+</div>
+
+<div class="stepcard">
+  <h2>6 · Controls: separating signal from encoder noise</h2>
+  <p>Two anomalies first looked damning — a period-4 sharpness oscillation and a rigid composition-offset cycle in
+  the MP4 container. The agent then fetched <strong>real handheld footage</strong> (Wikimedia Commons turkey-farm and
+  pig-farm videos) and pushed it through the same x264 pipeline: <em>both anomalies reappeared identically</em> in the
+  controls — they're x264 B-frame quantization artifacts, not evidence. The velocity alternation did
+  <strong>not</strong> appear in any control. That's the difference between a fingerprint and noise.</p>
+</div>
+
+<div class="stepcard">
+  <h2>7 · Verdict</h2>
+  <p><strong>The video proves itself fake.</strong> Its temporal microstructure — half-rate motion sampling with
+  interpolated in-between frames — is incompatible with any camera pipeline and survives any re-encode. It matches
+  the provenance: a Meta Muse Video 2 generation, posted by the model's own demo community.</p>
+  <a class="btn btn-warm" href="evidence.html">All the numbers →</a>
+</div>
+</main>
+<footer class="site-footer">
+  <div class="container">
+    <p>Forensic case study produced by an autonomous <strong>GLM 5.3 Flash</strong> agent (mia-ai lab · GLM-5.3-Flash EXL3 2.5bpw TensorFold, 1× NVIDIA DGX Spark) running the pi coding agent.</p>
+    <p>Source video reference: <a href="https://x.com/gokayfem/status/2133376479631143158" target="_blank">x.com/gokayfem/status/2133376479631143158</a> · Code &amp; artifacts: <a href="https://github.com/marcelotournier/fake-video-forensics" target="_blank">github.com/marcelotournier/fake-video-forensics</a></p>
+    <p class="small">The video files themselves are intentionally excluded from this repository. Frames and crops shown are analysis derivatives.</p>
+  </div>
+</footer>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
