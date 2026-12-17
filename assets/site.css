@@ -60,6 +60,14 @@ details.think>summary .hint, details.toolresult>summary .hint{font-weight:400; c
 .btn-outline-warm:hover{background:var(--accent); color:#fff;}
 .scriptlist{padding-left:1.2rem;}
 .scriptlist li{margin:.25rem 0;}
+.tweet-embed-wrap{display:flex; justify-content:center; margin:1.6rem 0 .4rem;}
+.tweet-embed-wrap blockquote.twitter-tweet{margin:.4rem auto !important; max-width:550px; width:100%;}
+.disclaimer{background:#fdf0e2; border:2px solid #c98a3b; border-radius:.9rem; padding:1.1rem 1.4rem; margin:1.2rem 0 0; box-shadow:0 3px 12px rgba(150,100,40,.14);}
+.disclaimer .d-title{font-family:"Fraunces",serif; font-weight:700; color:#a03024; font-size:1.15rem; margin-bottom:.45rem;}
+.disclaimer p{margin-bottom:.6rem;}
+.promptquote{font-family:"Nunito Sans",sans-serif; font-size:1.05rem; background:var(--panel2); border-left:4px solid var(--accent); padding:.7rem 1rem; border-radius:.5rem; color:#5a4632; font-style:italic;}
+.methods h3{font-size:1rem; color:var(--accent-dark); margin-top:.8rem;}
+.methods .pt-title{font-size:.95rem; margin-top:1rem;}
 .site-footer{background:var(--nav); color:#e9dcc8; padding:2rem 0 2.4rem; margin-top:2rem;}
 .site-footer a{color:#ffb27d;}
 .site-footer .small{color:#cbbba6; font-size:.85rem;}

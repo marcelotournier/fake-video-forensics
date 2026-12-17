@@ -34,6 +34,24 @@
 <div class="pagehead"><h1>The investigation, step by step</h1>
 <p class="lead">How an agent with no eyes but tools — OpenCV, ffmpeg, scipy — took apart a video that “is a bit scary because it is too real”.</p></div>
 
+<div class="card soft methods mb-4"><div class="card-body">
+  <h2 class="h5 card-title">🧪 Methods, harness &amp; prompts</h2>
+  <p><strong>Model:</strong> GLM 5.3 Flash (mia-ai lab endpoint <code>glm53-flash-1dgx-mia</code>, EXL3 2.5&nbsp;bpw
+  TensorFold) on a single NVIDIA DGX Spark. &nbsp;<strong>Harness:</strong> the
+  <a href="https://pi.dev" target="_blank">pi coding agent (pi.dev)</a> — an autonomous agent loop that lets the
+  model read files, run shell commands and inspect its own visual outputs. No human wrote or ran any analysis
+  command; every script, parameter and interpretation below was chosen by the model itself.</p>
+  <p class="mb-2">The entire investigation was driven by just two prompts from the site owner:</p>
+  <h3 class="pt-title">Prompt 1 — starting the analysis</h3>
+  <blockquote class="promptquote">“find out if this video is fake”</blockquote>
+  <h3 class="pt-title">Prompt 2 — forcing intrinsic evidence (after the agent had used the tweet's provenance)</h3>
+  <blockquote class="promptquote">“look for other things in the video that can be off, the external evidence is not
+  valid for me, video should prove itself”</blockquote>
+  <p class="small mb-0">Everything after Prompt&nbsp;2 — the controls, the cadence fingerprint, the verdict — was the
+  agent's own initiative. The full unedited session, including thinking traces, is on the
+  <a href="conversation-1.html">conversation pages</a>.</p>
+</div></div>
+
 <div class="stepcard">
   <h2>1 · First contact &amp; metadata</h2>
   <p>The only file in the working directory: <code>ssstwitter.com_1797523362935.mp4</code> (1.26&nbsp;MB).

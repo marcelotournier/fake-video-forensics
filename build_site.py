@@ -54,6 +54,13 @@ for e in entries:
                       "isError": m.get("isError", False), "duration": m.get("durationMs", ""),
                       "content": content})
 
+# dynamic session stats
+n_assistant = sum(1 for it in items if it["kind"] == "assistant")
+n_calls = sum(sum(1 for b in it["blocks"] if b.get("type") == "toolCall") for it in items if it["kind"] == "assistant")
+n_think = sum(sum(1 for b in it["blocks"] if b.get("type") == "thinking") for it in items if it["kind"] == "assistant")
+n_imgs = sum(sum(1 for b in (it["content"] if isinstance(it["content"], list) else []) if b.get("type") == "image") for it in items if it["kind"] == "tool")
+n_entries = len(entries)
+
 img_seq = [0]
 def img_src(it):
     """Resolve a tool-result image block to a repo-relative URL."""
@@ -221,6 +228,31 @@ for pi, part in enumerate(parts, 1):
 print(f"conversation parts: {nparts}")
 
 # ---------- index ----------
+tweet_embed = f'''
+<div class="tweet-embed-wrap">
+  <blockquote class="twitter-tweet" data-dnt="true">
+    <p lang="en" dir="ltr">Meta Muse Video 2 is a bit scary because it is too real!
+      <a href="https://t.co/U6MPXgCdAT">pic.twitter.com/U6MPXgCdAT</a></p>
+    <p>&mdash; gokaygokay (@gokayfem)
+      <a href="{TWEET}?ref_src=twsrc%5Etfw">December 17, 2026</a></p>
+  </blockquote>
+  <script async src="https://platform.twitter.com/widgets.js" charset="utf-8"></script>
+</div>
+'''
+
+disclaimer = '''
+<div class="disclaimer">
+  <div class="d-title">⚠️ Disclaimer</div>
+  <p><strong>I am not a forensics, digital image or video expert.</strong> I have no professional background in media
+  forensics and I am not qualified to perform, review or validate this kind of analysis. Every test, number, image and
+  conclusion on this site was produced by an <strong>AI language model</strong> (GLM 5.3 Flash, running autonomously
+  inside the pi coding-agent harness) — not by a human expert.</p>
+  <p class="mb-0">Please treat everything here as an <strong>AI-generated demonstration</strong>, not as professional
+  forensic opinion. The AI's verdict may be wrong; the AI's own control experiments, reasoning and full session are
+  published on this site so you can judge it yourself.</p>
+</div>
+'''
+
 index_content = f'''
 <div class="hero">
   <p class="eyebrow">AI video forensics · case study · {{date}}</p>
@@ -291,6 +323,8 @@ index_content = f'''
 </div>
 '''.replace("{date}", "December 17, 2026").replace("{{date}}", "December 17, 2026")
 
+index_content = tweet_embed + disclaimer + index_content
+
 with open(os.path.join(CWD, "index.html"), "w") as f:
     f.write(page("Is this video fake? — AI video forensics case study",
                  "Forensic analysis of a Meta Muse Video 2 AI-generated video by a GLM 5.3 Flash agent on a DGX Spark. Verdict: fake.",
@@ -300,6 +334,24 @@ with open(os.path.join(CWD, "index.html"), "w") as f:
 inv = f'''
 <div class="pagehead"><h1>The investigation, step by step</h1>
 <p class="lead">How an agent with no eyes but tools — OpenCV, ffmpeg, scipy — took apart a video that “is a bit scary because it is too real”.</p></div>
+
+<div class="card soft methods mb-4"><div class="card-body">
+  <h2 class="h5 card-title">🧪 Methods, harness &amp; prompts</h2>
+  <p><strong>Model:</strong> GLM 5.3 Flash (mia-ai lab endpoint <code>glm53-flash-1dgx-mia</code>, EXL3 2.5&nbsp;bpw
+  TensorFold) on a single NVIDIA DGX Spark. &nbsp;<strong>Harness:</strong> the
+  <a href="https://pi.dev" target="_blank">pi coding agent (pi.dev)</a> — an autonomous agent loop that lets the
+  model read files, run shell commands and inspect its own visual outputs. No human wrote or ran any analysis
+  command; every script, parameter and interpretation below was chosen by the model itself.</p>
+  <p class="mb-2">The entire investigation was driven by just two prompts from the site owner:</p>
+  <h3 class="pt-title">Prompt 1 — starting the analysis</h3>
+  <blockquote class="promptquote">“find out if this video is fake”</blockquote>
+  <h3 class="pt-title">Prompt 2 — forcing intrinsic evidence (after the agent had used the tweet's provenance)</h3>
+  <blockquote class="promptquote">“look for other things in the video that can be off, the external evidence is not
+  valid for me, video should prove itself”</blockquote>
+  <p class="small mb-0">Everything after Prompt&nbsp;2 — the controls, the cadence fingerprint, the verdict — was the
+  agent's own initiative. The full unedited session, including thinking traces, is on the
+  <a href="conversation-1.html">conversation pages</a>.</p>
+</div></div>
 
 <div class="stepcard">
   <h2>1 · First contact &amp; metadata</h2>
@@ -467,8 +519,8 @@ about = f'''
 <code>GLM-5.3-Flash</code>, served by the mia-ai lab endpoint <code>glm53-flash-1dgx-mia</code>) — an
 EXL3 2.5&nbsp;bpw TensorFold quantization running on a <strong>single NVIDIA DGX Spark</strong> — inside the
 pi coding-agent harness.</p>
-<p class="small mb-0">Session stats: ~120 assistant turns, 148 tool calls, 78 thinking traces, 40 image inspections,
-265+ log entries over ~50 minutes. The complete verbatim log is rendered across the
+<p class="small mb-0">Session stats: {n_assistant} assistant turns, {n_calls} tool calls, {n_think} thinking traces,
+{n_imgs} image inspections, {n_entries} log entries. The complete verbatim log is rendered across the
 <a href="conversation-1.html">conversation pages</a>, and as a single Markdown file:
 <a href="{TRANSCRIPT_MD}">{TRANSCRIPT_MD}</a> (≈6.5&nbsp;MB, images embedded).</p>
 </div></div>
@@ -582,6 +634,14 @@ details.think>summary .hint, details.toolresult>summary .hint{font-weight:400; c
 .btn-outline-warm:hover{background:var(--accent); color:#fff;}
 .scriptlist{padding-left:1.2rem;}
 .scriptlist li{margin:.25rem 0;}
+.tweet-embed-wrap{display:flex; justify-content:center; margin:1.6rem 0 .4rem;}
+.tweet-embed-wrap blockquote.twitter-tweet{margin:.4rem auto !important; max-width:550px; width:100%;}
+.disclaimer{background:#fdf0e2; border:2px solid #c98a3b; border-radius:.9rem; padding:1.1rem 1.4rem; margin:1.2rem 0 0; box-shadow:0 3px 12px rgba(150,100,40,.14);}
+.disclaimer .d-title{font-family:"Fraunces",serif; font-weight:700; color:#a03024; font-size:1.15rem; margin-bottom:.45rem;}
+.disclaimer p{margin-bottom:.6rem;}
+.promptquote{font-family:"Nunito Sans",sans-serif; font-size:1.05rem; background:var(--panel2); border-left:4px solid var(--accent); padding:.7rem 1rem; border-radius:.5rem; color:#5a4632; font-style:italic;}
+.methods h3{font-size:1rem; color:var(--accent-dark); margin-top:.8rem;}
+.methods .pt-title{font-size:.95rem; margin-top:1rem;}
 .site-footer{background:var(--nav); color:#e9dcc8; padding:2rem 0 2.4rem; margin-top:2rem;}
 .site-footer a{color:#ffb27d;}
 .site-footer .small{color:#cbbba6; font-size:.85rem;}
